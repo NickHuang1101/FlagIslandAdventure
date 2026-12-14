@@ -943,6 +943,15 @@ def build_games():
         join(name, [box(color, (0, 0, 0.35), (0.9, 0.35, 0.12)), *[cyl("#9a9a9a", (x, 0, 0.15), 0.03, 0.3, verts=6) for x in (-0.35, 0.35)],
                     ball("#ffffff", (0, -0.18, 0.36), 0.05, emit=0.3)])
     join("mallet", [cyl(WOOD, (0, 0, 0.25), 0.02, 0.5, verts=6), ball("#e8352b", (0, 0, 0.52), 0.07)])
+    # treasure chest with a rounded lid, gold bands and a lock
+    join("chest", [
+        box("#a8642e", (0, 0, 0.16), (0.56, 0.4, 0.3)),
+        cyl("#b8733a", (0, 0, 0.31), 0.2, 0.56, verts=20, rot=(0, 90, 0), scale=(1, 1, 0.75), smooth=True),
+        *[box("#ffd23f", (x, 0, 0.17), (0.06, 0.42, 0.32), rough=0.35) for x in (-0.2, 0.2)],
+        *[cyl("#ffd23f", (x, 0, 0.31), 0.21, 0.06, verts=20, rot=(0, 90, 0), scale=(1, 1, 0.75), rough=0.35, smooth=True) for x in (-0.2, 0.2)],
+        box("#ffd23f", (0, -0.21, 0.27), (0.1, 0.03, 0.12), rough=0.35),
+        ball("#5a3a1a", (0, -0.225, 0.26), 0.02),
+    ])
     export(OUT / "games.glb")
 
 
