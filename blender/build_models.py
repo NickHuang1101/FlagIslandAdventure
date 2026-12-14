@@ -9,6 +9,7 @@ Run with Blender (GUI not needed):
 Outputs:
     public/models/world.glb       islands, buildings, boats and map props
     public/models/characters.glb  hero, chef hero and the nine monsters
+    public/models/furniture.glb   furniture, props and villagers for the walkable rooms
 
 Every model is a single top-level object whose name is the key the
 Three.js code looks up (see src/three/models.js).  Children whose name
@@ -128,6 +129,26 @@ def star(color, loc=(0, 0, 0), r_out=1.0, r_in=0.45, depth=0.3, rot=(90, 0, 0), 
     bpy.context.collection.objects.link(obj)
     obj.location = loc
     return _finish(obj, color, (1, 1, 1), rot, **kw)
+
+
+def sail(color, mast_x, z0, z1, length, thickness=0.015, sign=-1):
+    """Vertical triangular sail hanging from a mast at x=mast_x, reaching along X."""
+    mesh = bpy.data.meshes.new("sail")
+    bm = bmesh.new()
+    pts = [(mast_x, z0), (mast_x, z1), (mast_x + sign * length, z0)]
+    front = [bm.verts.new((x, -thickness, z)) for x, z in pts]
+    back = [bm.verts.new((x, thickness, z)) for x, z in pts]
+    bm.faces.new(front)
+    bm.faces.new(back[::-1])
+    for i in range(3):
+        j = (i + 1) % 3
+        bm.faces.new((front[i], front[j], back[j], back[i]))
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("sail", mesh)
+    bpy.context.collection.objects.link(obj)
+    return _finish(obj, color, (1, 1, 1), (0, 0, 0))
 
 
 def wedge(color, loc=(0, 0, 0), size=(1, 1, 1), rot=(0, 0, 0), **kw):
@@ -449,8 +470,9 @@ def build_world():
         *hull("#ffffff", 0.7, 0.3, 0.16),
         box("#3a7bd5", (0, 0, 0.03), (0.72, 0.31, 0.06)),
         cyl(WOOD, (0, 0, 0.55), 0.02, 0.8, verts=6),
-        wedge("#ffffff", (0.0, 0, 0.2), (0.02, 0.42, 0.75), rot=(0, 0, 90)),
-        wedge("#ff5a5a", (0.01, 0, 0.92), (0.02, 0.15, 0.08), rot=(0, 0, 90)),
+        sail("#ffffff", 0.02, 0.24, 0.92, 0.42),
+        sail("#ffffff", 0.06, 0.24, 0.78, 0.26, sign=1),
+        sail("#ff5a5a", 0.0, 0.84, 0.96, 0.14, sign=1),
     ])
     join("canoe", [
         ball(WOOD, (0, 0, 0.06), 0.4, scale=(1, 0.32, 0.25), seg=12, rings=6),
@@ -637,6 +659,127 @@ def build_characters():
     export(OUT / "characters.glb")
 
 
+# ---------------------------------------------------------------- rooms & furniture
+# One floor cell is 1 x 1.09 units; models stand on z=0 and face -Y (the camera).
+
+
+def build_furniture():
+    reset_scene()
+    W = WOOD
+    join("bed", [
+        box("#8a5a35", (0, 0.05, 0.15), (0.8, 0.95, 0.3)),
+        box("#ffffff", (0, 0.05, 0.33), (0.74, 0.9, 0.08)),
+        box("#5aa0e8", (0, -0.12, 0.38), (0.76, 0.6, 0.06)),
+        box("#ffffff", (0, 0.33, 0.42), (0.5, 0.2, 0.1)),
+        box("#8a5a35", (0, 0.5, 0.4), (0.82, 0.06, 0.8)),
+    ])
+    join("teddy", [
+        ball("#c98b4b", (0, 0, 0.2), 0.2, scale=(1, 0.9, 1)),
+        ball("#c98b4b", (0, 0, 0.5), 0.15),
+        ball("#c98b4b", (-0.12, 0, 0.63), 0.06), ball("#c98b4b", (0.12, 0, 0.63), 0.06),
+        ball("#f2d0a0", (0, -0.13, 0.47), 0.06),
+        ball("#222222", (-0.06, -0.13, 0.54), 0.02), ball("#222222", (0.06, -0.13, 0.54), 0.02),
+        ball("#e8352b", (0, -0.12, 0.36), 0.05, scale=(1.6, 0.5, 0.6)),
+    ])
+    join("plant", [
+        cone("#c2532f", (0, 0, 0.15), 0.16, 0.22, 0.3, verts=10),
+        ball("#3f9c3b", (0, 0, 0.45), 0.2, seg=8, rings=5, smooth=False),
+        ball("#5cbf4a", (0.12, 0.05, 0.58), 0.14, seg=8, rings=5, smooth=False),
+        ball("#5cbf4a", (-0.12, -0.03, 0.6), 0.13, seg=8, rings=5, smooth=False),
+    ])
+    shelf = [box(W, (0, 0.25, 0.6), (0.85, 0.35, 1.2))]
+    for z in (0.25, 0.6, 0.95):
+        shelf.append(box("#6e4426", (0, 0.07, z), (0.78, 0.02, 0.02)))
+        for i, c in enumerate(["#e8352b", "#4fa8ff", "#ffd23f", "#5fd17a", "#c792ff"]):
+            shelf.append(box(c, (-0.3 + i * 0.15, 0.12, z + 0.13), (0.08, 0.2, 0.24)))
+    join("bookshelf", shelf)
+    join("sofa", [
+        box("#e86f5a", (0, 0, 0.18), (0.9, 0.6, 0.3)),
+        box("#e86f5a", (0, 0.24, 0.45), (0.9, 0.14, 0.5)),
+        box("#d8553a", (-0.42, 0, 0.35), (0.12, 0.6, 0.3)),
+        box("#d8553a", (0.42, 0, 0.35), (0.12, 0.6, 0.3)),
+        box("#ffd2a8", (-0.2, -0.02, 0.36), (0.32, 0.4, 0.06)),
+        box("#ffd2a8", (0.2, -0.02, 0.36), (0.32, 0.4, 0.06)),
+    ])
+    legs = lambda c, w, d, h: [cyl(c, (x, y, h / 2), 0.03, h, verts=6) for x in (-w, w) for y in (-d, d)]
+    join("chair", [box(W, (0, 0, 0.32), (0.4, 0.4, 0.06)), box(W, (0, 0.18, 0.6), (0.4, 0.05, 0.5)),
+                   *legs(W, 0.17, 0.17, 0.3)])
+    join("table", [cyl(W, (0, 0, 0.42), 0.36, 0.06, verts=16), cyl(W, (0, 0, 0.2), 0.05, 0.4, verts=8),
+                   cyl("#ffffff", (0.1, 0, 0.5), 0.06, 0.1, verts=10), cyl("#7fd3ff", (-0.12, 0.05, 0.48), 0.05, 0.06, verts=10)])
+    join("basket", [cyl("#c98b4b", (0, 0, 0.14), 0.25, 0.28, verts=12),
+                    torus("#a46a3c", (0, 0, 0.3), 0.18, 0.025, rot=(90, 0, 0)),
+                    ball("#e8352b", (-0.08, 0, 0.3), 0.08), ball("#ffffff", (0.1, 0.02, 0.29), 0.09, scale=(1.3, 1, 0.6))])
+    join("window", [box("#ffffff", (0, 0.4, 0.75), (0.7, 0.08, 0.7)),
+                    box("#7fd3ff", (0, 0.35, 0.75), (0.58, 0.04, 0.58), rough=0.15),
+                    box("#ffffff", (0, 0.33, 0.75), (0.04, 0.04, 0.58)),
+                    box("#ffffff", (0, 0.33, 0.75), (0.58, 0.04, 0.04)),
+                    box(W, (0, 0.25, 0.38), (0.78, 0.2, 0.05))])
+    join("backpack", [box("#e8352b", (0, 0, 0.22), (0.36, 0.22, 0.42)),
+                      box("#c0392b", (0, -0.13, 0.17), (0.26, 0.06, 0.2)),
+                      torus("#c0392b", (0, 0, 0.45), 0.09, 0.025, rot=(90, 0, 0))])
+    join("tree", [cyl(W, (0, 0, 0.35), 0.1, 0.7, verts=8), ball("#3f9c3b", (0, 0, 1.0), 0.45, seg=10, rings=7, smooth=False),
+                  ball("#5cbf4a", (0.2, -0.15, 1.2), 0.28, seg=8, rings=5, smooth=False)])
+    join("small-tree", [cyl(W, (0, 0, 0.2), 0.06, 0.4, verts=8), cone("#3f9c3b", (0, 0, 0.62), 0.3, 0.0, 0.6, verts=8),
+                        cone("#5cbf4a", (0, 0, 0.9), 0.22, 0.0, 0.42, verts=8)])
+    join("flower", flower(-0.15, 0, 0, "#ffd84d", s=1.8) + flower(0.15, 0.1, 0, "#ffffff", s=1.5) + flower(0.05, -0.18, 0, "#ffd84d", s=1.3))
+    join("tulip", flower(-0.12, 0, 0, "#ff6f91", s=1.8) + flower(0.16, 0.08, 0, "#c792ff", s=1.5))
+    join("bush", [ball("#46ad48", (0, 0, 0.2), 0.28, scale=(1.3, 1, 0.8), seg=10, rings=6, smooth=False),
+                  ball("#5cbf4a", (0.2, -0.05, 0.3), 0.18, seg=8, rings=5, smooth=False)])
+    join("balloon", [cyl("#ffffff", (0, 0, 0.45), 0.006, 0.9, verts=4), ball("#ff5a7a", (0, 0, 1.05), 0.2, scale=(1, 1, 1.2)),
+                     ball("#4fa8ff", (0.2, 0.05, 0.95), 0.16, scale=(1, 1, 1.2)), box(W, (0, 0, 0.05), (0.2, 0.2, 0.1))])
+    join("clock", [box("#8a5a35", (0, 0.1, 0.7), (0.5, 0.35, 1.4)), cyl("#fff8e8", (0, -0.08, 1.15), 0.18, 0.02, verts=20, rot=(90, 0, 0)),
+                   box("#222222", (0, -0.1, 1.2), (0.02, 0.01, 0.12)), box("#222222", (0.04, -0.1, 1.15), (0.09, 0.01, 0.02)),
+                   ball("#ffd23f", (0, -0.08, 0.55), 0.08, scale=(1, 0.3, 1)), cyl("#ffd23f", (0, -0.08, 0.75), 0.01, 0.3, verts=4)])
+    join("counter", [box("#8a5a35", (0, 0, 0.35), (0.95, 0.5, 0.7)), box("#e8c39b", (0, 0, 0.72), (1.0, 0.55, 0.05)),
+                     cone("#ffd23f", (0.25, 0, 0.82), 0.08, 0.02, 0.12, verts=10), ball("#ffd23f", (0.25, 0, 0.89), 0.02)])
+    join("mapboard", [box(W, (0, 0.1, 0.6), (0.8, 0.06, 0.6)), box("#f6e3b0", (0, 0.06, 0.6), (0.72, 0.03, 0.52)),
+                      ball("#7cc957", (-0.15, 0.04, 0.65), 0.08, scale=(1, 0.2, 0.7)), ball("#7cc957", (0.15, 0.04, 0.52), 0.06, scale=(1, 0.2, 0.7)),
+                      ball("#e8352b", (0.2, 0.04, 0.72), 0.03), cyl(W, (-0.3, 0.12, 0.2), 0.03, 0.4, verts=6), cyl(W, (0.3, 0.12, 0.2), 0.03, 0.4, verts=6)])
+    join("luggage", [box("#4fa8ff", (-0.15, 0, 0.25), (0.3, 0.2, 0.5)), box("#e8352b", (0.18, 0, 0.18), (0.3, 0.22, 0.36)),
+                     box("#2d2a4a", (-0.15, 0, 0.53), (0.12, 0.04, 0.06)), box("#2d2a4a", (0.18, 0, 0.39), (0.12, 0.04, 0.06))])
+    join("door", [box("#7a4a22", (0, 0.35, 0.55), (0.62, 0.08, 1.1)), ball("#ffd23f", (0.2, 0.3, 0.55), 0.04),
+                  box("#d9b45a", (0, 0, 0.01), (0.7, 0.6, 0.02))])
+    join("shopfront", [box("#fff2d6", (0, 0.3, 0.6), (0.95, 0.3, 1.2)), box("#7a4a22", (0, 0.14, 0.42), (0.4, 0.04, 0.84)),
+                       *[box("#e8352b" if i % 2 == 0 else "#ffffff", (-0.4 + i * 0.16, 0.05, 1.05), (0.16, 0.4, 0.04), rot=(-20, 0, 0)) for i in range(6)]])
+    join("wallwood", [box("#8a5a35", (0, 0.3, 0.55), (1.0, 0.25, 1.1)), *[box("#6e4426", (0, 0.17, 0.15 + i * 0.27), (1.0, 0.02, 0.03)) for i in range(4)]])
+    join("minedoor", [box("#6e4426", (0, 0.3, 0.6), (1.0, 0.25, 1.2)), box("#2a1e1a", (0, 0.17, 0.42), (0.55, 0.02, 0.84)),
+                      box(W, (-0.3, 0.15, 0.45), (0.08, 0.08, 0.9)), box(W, (0.3, 0.15, 0.45), (0.08, 0.08, 0.9)),
+                      box(W, (0, 0.15, 0.9), (0.7, 0.08, 0.08))])
+    join("rock", [ball("#8a8a8a", (0, 0, 0.25), 0.35, scale=(1.2, 1, 0.9), seg=7, rings=5, smooth=False),
+                  ball("#9e9e9e", (0.25, -0.1, 0.18), 0.2, seg=6, rings=4, smooth=False)])
+    join("ore", [ball("#7d6f68", (0, 0, 0.28), 0.36, scale=(1.15, 1, 0.95), seg=7, rings=5, smooth=False),
+                 *[ball("#ffd23f", p, 0.07, seg=6, rings=4, smooth=False, emit=0.6) for p in [(-0.15, -0.3, 0.35), (0.12, -0.28, 0.45), (0.2, -0.22, 0.2), (-0.05, -0.2, 0.58)]]])
+    join("lamp", [cyl("#2d2a4a", (0, 0, 0.45), 0.025, 0.9, verts=6), box("#2d2a4a", (0, 0, 0.95), (0.2, 0.2, 0.25)),
+                  ball("#ffcf5a", (0, 0, 0.95), 0.09, emit=3.0)])
+    rails = []
+    for i in range(4):
+        rails.append(box(W, (0, -0.4 + i * 0.27, 0.02), (0.8, 0.1, 0.04)))
+    rails += [box("#9a9a9a", (x, 0, 0.06), (0.04, 1.08, 0.04)) for x in (-0.25, 0.25)]
+    join("rails", rails)
+    join("support", [box(W, (-0.35, 0, 0.6), (0.1, 0.1, 1.2)), box(W, (0.35, 0, 0.6), (0.1, 0.1, 1.2)), box(W, (0, 0, 1.15), (0.85, 0.12, 0.1))])
+    join("hive", [*[torus("#f2b51c", (0, 0, z), r, 0.08) for r, z in [(0.2, 0.15), (0.24, 0.3), (0.2, 0.45), (0.13, 0.57)]],
+                  ball("#f2b51c", (0, 0, 0.35), 0.2, scale=(1, 1, 1.4)), ball("#5a3a1a", (0, -0.2, 0.25), 0.05),
+                  cyl(W, (0, 0, 0.03), 0.3, 0.06, verts=10)])
+    join("oven", [box("#b9c4cf", (0, 0.05, 0.4), (0.8, 0.6, 0.8)), box("#2d2a4a", (0, -0.26, 0.35), (0.5, 0.02, 0.35)),
+                  box("#ff9b3d", (0, -0.27, 0.32), (0.4, 0.02, 0.2), emit=1.2), cyl("#9a9a9a", (0.25, 0.2, 0.95), 0.07, 0.3, verts=8)])
+    join("worktable", [box(W, (0, 0, 0.55), (0.9, 0.6, 0.08)), *legs(W, 0.38, 0.24, 0.52),
+                       ball("#f6e3c0", (0, 0, 0.66), 0.17, scale=(1.3, 1, 0.5))])
+    join("pedestal", [cyl("#e8c39b", (0, 0, 0.1), 0.3, 0.2, verts=14), cyl("#c98b4b", (0, 0, 0.21), 0.32, 0.03, verts=14)])
+
+    # A villager; the game recolours shirt / hair per character.
+    join("villager", [
+        cyl("#3a5bd0", (-0.07, 0, 0.15), 0.05, 0.26, verts=8), cyl("#3a5bd0", (0.07, 0, 0.15), 0.05, 0.26, verts=8),
+        cone("#5fd17a", (0, 0, 0.42), 0.17, 0.13, 0.34, verts=12),
+        cyl("#5fd17a", (-0.18, 0, 0.42), 0.04, 0.26, verts=8, rot=(0, -15, 0)),
+        cyl("#5fd17a", (0.18, 0, 0.42), 0.04, 0.26, verts=8, rot=(0, 15, 0)),
+        ball(SKIN, (0, 0, 0.75), 0.2),
+        ball("#3a2a1a", (0, 0.04, 0.83), 0.2, scale=(1.05, 1.0, 0.7)),
+        *eyes(0, -0.18, 0.76, gap=0.07, r=0.04), *smile(0, -0.19, 0.69, w=0.05),
+    ])
+    export(OUT / "furniture.glb")
+
+
 if __name__ == "__main__":
     build_world()
     build_characters()
+    build_furniture()

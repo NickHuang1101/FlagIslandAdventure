@@ -3,6 +3,7 @@
 import { playStarIsland } from "./star-island.js";
 import { mountWorldMap } from "../three/world-map.js";
 import { mountBattleStage } from "../three/battle-stage.js";
+import { mountRoom } from "../three/room.js";
 
 const islands = {
   cloud: { name: "雲元素島", icon: "☁️", target: "☁️", decoy: "💨", area: 0 },
@@ -415,7 +416,7 @@ function renderMap() {
   visiblePins.forEach(([id, label, icon, x, y]) => {
     if (view === "home" && id !== "home") {
       // The hotel is the destination: show its 3D island, but no button yet.
-      pins3d.push({ id, x, y, status: "", gift: null, mission: false, face: "" });
+      pins3d.push({ id, x, y, status: "", label, mission: false, face: "" });
       return;
     }
     const status = pinStatus(id);
@@ -429,15 +430,12 @@ function renderMap() {
     chart.append(node);
     const gift = islandGifts[id] ? giftPin(id, x, y) : null;
     if (gift) chart.append(gift);
-    pins3d.push({ id, x, y, status, gift, mission: Boolean(islands[id]), face: islands[id] ? (won() ? "😊" : "😟") : "" });
+    pins3d.push({ id, x, y, status, node, giftNode: gift, label, mission: Boolean(islands[id]), face: islands[id] ? (won() ? "😊" : "😟") : "" });
   });
   const boatAt = area === 2 ? null : position || (area ? [52, 91] : [78, 89]);
   const shown3d = mountWorldMap(chart, {
     area,
-    pins: pins3d.map(pin => ({
-      ...pin,
-      gift: pin.gift ? parseFloat(getComputedStyle(pin.gift).getPropertyValue("--gift-offset")) || 59 : 0,
-    })),
+    pins: pins3d,
     boat: boatAt,
     seaLife: view === "map" ? seaLife[area].map(([icon, x, y]) => [icon === "🐠" || icon === "🐟" ? "fish" : "boat", x, y]) : [],
     route: area === 2 ? [] : chartRoutes[area],
@@ -446,6 +444,7 @@ function renderMap() {
       const pin = visiblePins.find(([pinId]) => pinId === id);
       if (pin && !(view === "home" && id !== "home")) visit(id, pin[3], pin[4]);
     },
+    onMove: (x, y) => { position = [x, y]; },
   });
   if (shown3d) {
     chart.classList.add("three-map");
@@ -2139,6 +2138,7 @@ function renderWalkableRoom(title, furniture, roomClass, onExit, description = "
   showPlayer();
   floor.append(marker);
   board.append(floor);
+  mountRoom(floor, roomClass);
   return { board, leave, walkTo, plots, marker };
 }
 
