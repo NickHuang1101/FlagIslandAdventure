@@ -993,6 +993,25 @@ def build_games():
         *[ball("#a8e07a", (sx * 0.28, sy * 0.22, 0.1), 0.08, scale=(1.4, 0.7, 0.4)) for sx in (-1, 1) for sy in (-1, 1)],
     ])
 
+    # race car (front is -Y) with an open cockpit for the hero, and a traffic cone
+    join("racecar", [
+        ball("#e8352b", (0, 0, 0.32), 0.5, scale=(0.75, 1.6, 0.42), seg=24, rings=12),
+        ball("#e8352b", (0, -0.62, 0.26), 0.28, scale=(1, 1.2, 0.55)),
+        ball("#2b2140", (0, 0.1, 0.42), 0.24, scale=(1, 1.3, 0.6)),
+        box("#ffffff", (0, -0.5, 0.48), (0.12, 0.5, 0.02)),
+        box("#e8352b", (0, 0.8, 0.62), (0.8, 0.18, 0.04)),
+        *[box("#2b2140", (x, 0.76, 0.5), (0.04, 0.06, 0.22)) for x in (-0.3, 0.3)],
+        *[cyl("#2b2140", (x * 0.42, y, 0.2), 0.2, 0.16, verts=18, rot=(0, 90, 0), smooth=True) for x in (-1, 1) for y in (-0.5, 0.5)],
+        *[cyl("#d9d9d9", (x * 0.5, y, 0.2), 0.08, 0.02, verts=12, rot=(0, 90, 0)) for x in (-1, 1) for y in (-0.5, 0.5)],
+        *[ball("#ffe36e", (x, -0.92, 0.3), 0.06, emit=1.0) for x in (-0.18, 0.18)],
+        star("#ffd23f", (0, -0.1, 0.56), 0.1, 0.045, 0.03, rot=(0, 0, 0)),
+    ])
+    join("cone", [
+        cone("#ff7a1a", (0, 0, 0.35), 0.22, 0.04, 0.7, verts=20, smooth=True),
+        cyl("#ffffff", (0, 0, 0.38), 0.135, 0.1, verts=20, smooth=True),
+        box("#ff7a1a", (0, 0, 0.02), (0.55, 0.55, 0.04)),
+    ])
+
     # treasure chest with a rounded lid, gold bands and a lock
     join("chest", [
         box("#a8642e", (0, 0, 0.16), (0.56, 0.4, 0.3)),
