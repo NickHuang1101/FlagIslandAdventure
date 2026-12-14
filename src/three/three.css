@@ -8,33 +8,91 @@
   touch-action: manipulation;
 }
 
-/* 3D sea chart: the island model sits on the pin's point, so the button becomes a label above it. */
-.three-map { background: linear-gradient(#bdf3ff, #46c9e3 30%); }
-.three-map.ocean { background: linear-gradient(#cdf3ff, #3a86d4 30%); }
+/* Explorable 3D sea: pins become labels that follow their islands. */
+.map.three-map { height: min(72vh, 640px); min-height: 380px; touch-action: none; }
+.three-map .pin, .three-map .gift-pin {
+  transform: translate(-50%, -100%) scale(var(--label-scale, 1));
+  transform-origin: 50% 100%;
+  transition: none;
+}
 .three-map .pin {
-  transform: translate(-50%, -112%);
   min-width: 0;
-  min-height: 44px;
+  width: auto !important;
+  min-height: 40px;
   padding: 2px 8px 3px;
-  gap: 0;
   background: #fff7cdee;
   box-shadow: 0 3px #2f7f9a88;
-  font-size: clamp(.68rem, 1.9vw, .9rem);
+  font-size: .85rem;
+  white-space: nowrap;
 }
-.three-map .pin span { font-size: clamp(1rem, 3.2vw, 1.7rem); }
+.three-map .pin span { font-size: 1.5rem; }
 .three-map .pin.done { background: #d5ffdcee; }
 .three-map .pin.locked { background: #eef8f5dd; }
-.three-map .gift-pin { transform: translate(calc(var(--gift-offset) - 50%), -95%); }
-.three-map .map-title { z-index: 2; }
+.three-map .map-title { z-index: 1001; }
 .map-wings {
   position: absolute;
-  top: 6px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: clamp(1.6rem, 4.5vw, 2.6rem);
+  top: 10px;
+  right: 14px;
+  font-size: clamp(1.1rem, 3vw, 1.6rem);
   pointer-events: none;
   filter: drop-shadow(0 3px 0 #2f7f9a66);
-  z-index: 1;
+  z-index: 1001;
+}
+.dock-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 1002;
+  min-height: 52px;
+  padding: 8px 22px;
+  font-size: 1.1rem;
+  background: #ffd84d;
+  box-shadow: 0 4px #b8861a;
+  animation: dock-bounce 1.2s ease-in-out infinite;
+}
+@keyframes dock-bounce { 50% { translate: 0 -4px; } }
+.sail-pad {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 1002;
+  display: grid;
+  grid-template: ". u ." 48px "l . r" 48px ". d ." 48px / 48px 48px 48px;
+  gap: 2px;
+}
+.sail-pad button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 14px;
+  background: #ffffffcc;
+  font-size: 1.2rem;
+  touch-action: none;
+  user-select: none;
+}
+.sail-up { grid-area: u; } .sail-down { grid-area: d; } .sail-left { grid-area: l; } .sail-right { grid-area: r; }
+.sail-help {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  z-index: 1001;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ffffffbb;
+  color: #1c5366;
+  font-size: .78rem;
+  pointer-events: none;
+}
+@media (hover: none), (pointer: coarse) {
+  .sail-pad { grid-template: ". u ." 68px "l . r" 68px ". d ." 68px / 68px 68px 68px; right: 18px; bottom: 18px; }
+  .sail-pad button { font-size: 1.6rem; }
+  .sail-help { display: none; }
+}
+@media (max-width: 600px) {
+  .sail-help { display: none; }
+  .dock-prompt { bottom: 230px; }
 }
 
 /* 3D battle stage */
@@ -56,3 +114,30 @@
   font-weight: 700;
   line-height: 1.5;
 }
+
+/* 3D walkable rooms: the buttons stay for clicks, the 3D scene shows through them. */
+.house-floor.three-room {
+  padding-top: 12%;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+}
+.house-floor.three-room .three-canvas { pointer-events: none; }
+.house-floor.three-room .house-plot,
+.house-floor.three-room .house-plot:nth-child(n) {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  border-color: transparent;
+  color: transparent;
+  text-shadow: none;
+  animation: none;
+}
+.house-floor.three-room .house-plot:hover,
+.house-floor.three-room .house-plot:focus-visible {
+  outline: 3px solid #fffae5cc;
+  outline-offset: -3px;
+  background: #ffffff33 !important;
+}
+.house-floor.three-room .house-walker { color: transparent; filter: none; z-index: 3; }
+.house-floor.three-room .house-walker::after { color: #000; }
