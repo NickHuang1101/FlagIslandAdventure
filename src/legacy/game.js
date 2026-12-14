@@ -1116,6 +1116,7 @@ function renderDigIsland() {
     tiles.append(tile);
   }
   updateCollection();
+  if (mountField(tiles, "dig", { marker: null, columns: 8, rows: digTiles / 8, avatar: playerAvatar() })) board.classList.add("three-stage");
 
   function reveal(tile, slot) {
     const [icon, label] = buried.get(slot) || ["·", "沙子"];
@@ -1255,6 +1256,7 @@ function renderTreasureIsland() {
   award.hidden = true;
   board.append(status, field, award);
   update();
+  mountField(field, "treasure", { marker: ".treasure-avatar", columns, rows: 2, rowY: [0, -1.6] });
   say("點同一層的空地走動，再點下面的「挖」或「跳躍」。");
   add("⛏️ 挖", dig);
   add("跳躍", jump);
@@ -2218,6 +2220,7 @@ function renderCabin() {
     }
     go("cabin", state.keys.every(Boolean) ? "找到了！可以用三把鑰匙打開。" : "找到了！還要去兩艘小船拿小鑰匙。");
   });
+  if (mountField(board.querySelector(".field"), "cabin")) board.classList.add("three-stage");
   say(taken ? "寶物已經裝進背包。" : "試試看走到箱子旁邊。");
   if (big && challenge.player === prize && !taken && flagKey() && state.keys.every(Boolean)) {
     add("🔑 用鑰匙打開寶箱", () => {

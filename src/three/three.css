@@ -154,7 +154,7 @@
 .room-prompt { bottom: 18px; }
 
 /* 3D mini game boards and stages */
-.field.three-field {
+.three-field.three-field {
   display: block;
   position: relative;
   width: 100%;
@@ -166,7 +166,7 @@
   background: transparent;
   touch-action: none;
 }
-.field.three-field > button {
+.three-field.three-field > button {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -175,10 +175,11 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-.field.three-field > button:focus-visible {
+.three-field.three-field > button:focus-visible {
   clip-path: none; width: auto; height: auto; top: 10px; left: 50%; z-index: 5; padding: 4px 10px;
 }
-.field.three-field .walker, .field.three-field .rolling-candy { display: none; }
+.three-field .walker, .three-field .rolling-candy, .three-field .treasure-avatar { display: none; }
+.three-field.treasure-field, .three-field.dig-tiles { border: 0; padding: 0; gap: 0; }
 .three-stage .big { display: none; }
 .game-stage {
   position: relative;
