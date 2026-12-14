@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { addLights, disposeTree, emojiSprite, mount, reducedMotion } from "./engine.js";
 import { instance, loadCharacters, loadWorld, ownMaterials } from "./models.js";
+import { createPad, KEYS, touchOnly } from "./controls.js";
 
 // id -> [base island, prop, size relative to a normal island]
 const PLACES = {
@@ -29,14 +30,9 @@ const WORLD_X = 0.85; // world units per map percent (horizontal)
 const WORLD_Z = 0.85 * 0.52; // the old chart was 1000 x 520
 const ISLAND = 1.6; // radius of a normal island in world units
 const BOAT_SPEED = 9;
-const KEYS = {
-  ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down",
-  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
-};
 
 const toWorld = (x, y) => new THREE.Vector3((x - 50) * WORLD_X, 0, (y - 50) * WORLD_Z);
 const projected = new THREE.Vector3();
-const touchOnly = () => window.matchMedia?.("(hover: none)").matches ?? false;
 
 class SeaView {
   constructor() {
@@ -118,24 +114,7 @@ class SeaView {
     this.prompt.addEventListener("click", () => this.dock());
     const overlay = [this.prompt];
     if (this.data.boat) {
-      const pad = document.createElement("div");
-      pad.className = "sail-pad";
-      pad.setAttribute("role", "group");
-      pad.setAttribute("aria-label", "開船方向");
-      for (const [direction, label, text] of [["up", "往前開", "▲"], ["left", "往左開", "◀"], ["right", "往右開", "▶"], ["down", "往後開", "▼"]]) {
-        const key = document.createElement("button");
-        key.type = "button";
-        key.className = "sail-" + direction;
-        key.textContent = text;
-        key.setAttribute("aria-label", label);
-        const press = value => event => {
-          event.preventDefault();
-          this.input[direction] = value;
-        };
-        key.addEventListener("pointerdown", press(true));
-        for (const type of ["pointerup", "pointercancel", "pointerleave"]) key.addEventListener(type, press(false));
-        pad.append(key);
-      }
+      const pad = createPad(this.input, "開船方向");
       const help = document.createElement("p");
       help.className = "sail-help";
       help.setAttribute("aria-hidden", "true");
