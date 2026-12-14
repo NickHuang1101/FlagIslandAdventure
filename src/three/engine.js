@@ -21,6 +21,7 @@ export function getRenderer() {
   } catch (error) {
     unavailable = true;
     console.warn("WebGL 無法使用，改用 2D 畫面。", error);
+    showNoWebGLNotice();
     return null;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -120,4 +121,15 @@ export function disposeTree(root) {
     if (node.userData.ownGeometry) node.geometry?.dispose();
     if (node.userData.ownMaterial) node.material?.dispose();
   });
+}
+
+/** Tell the player why they see the 2D fallback instead of the 3D world. */
+function showNoWebGLNotice() {
+  if (document.querySelector(".no-webgl")) return;
+  const notice = document.createElement("p");
+  notice.className = "no-webgl";
+  notice.setAttribute("role", "note");
+  notice.innerHTML = "⚠️ 這個瀏覽器沒有開啟 3D（WebGL），所以先顯示 2D 版。<br>"
+    + "Chrome／Edge：設定 → 系統 → 開啟「使用圖形加速」（硬體加速），重新啟動瀏覽器後就會看到 3D。";
+  document.querySelector("main")?.prepend(notice);
 }
