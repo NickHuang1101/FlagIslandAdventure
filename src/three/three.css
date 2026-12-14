@@ -178,7 +178,8 @@
 .three-field.three-field > button:focus-visible {
   clip-path: none; width: auto; height: auto; top: 10px; left: 50%; z-index: 5; padding: 4px 10px;
 }
-.three-field .walker, .three-field .rolling-candy, .three-field .treasure-avatar { display: none; }
+.three-field .walker, .three-field .rolling-candy, .three-field .treasure-avatar, .three-field .butterfly-player { display: none; }
+.butterfly-meadow.three-field::after { display: none; }
 .three-field.treasure-field, .three-field.dig-tiles { border: 0; padding: 0; gap: 0; }
 .three-stage .big { display: none; }
 .game-stage {

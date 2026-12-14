@@ -5,6 +5,7 @@ import { mountWorldMap } from "../three/world-map.js";
 import { mountBattleStage } from "../three/battle-stage.js";
 import { mountRoom } from "../three/room.js";
 import { mountField } from "../three/field.js";
+import { mountButterflies, mountMarket } from "../three/play-scenes.js";
 import { mountStage } from "../three/stage-games.js";
 
 const islands = {
@@ -1308,6 +1309,7 @@ function renderButterflyIsland() {
   meadow.append(player);
   board.append(score, meadow);
   updateScore();
+  if (mountButterflies(meadow, { chef: wearingChefOutfit() })) board.classList.add("three-stage");
   say("看到蝴蝶就點一下牠。");
   back();
 }
@@ -1610,6 +1612,10 @@ function renderMarketIsland() {
   updateTally();
   say("想調價就先調，準備好再開張。");
   board.append(tally, customer, shelves, priceMenu);
+  mountMarket(customer, {
+    chef: wearingChefOutfit(), name: state.marketName, guestEl: customer,
+    goods: goods.map((button, index) => ({ icon: marketGoods[index][0], button })),
+  });
   actions.append(start, advance);
   back();
 }

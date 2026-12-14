@@ -42,6 +42,24 @@ const ROOMS = {
   "gift-lawn": { tiles: ["#a6dd82", "#97d274"], sky: "#bdf3ff", outdoor: true },
 };
 
+/** A recoloured villager from furniture.glb. */
+export function makeVillager(furniture, shirt, hair) {
+  const person = ownMaterials(instance(furniture, "villager"));
+  person.traverse(node => {
+    if (!node.isMesh) return;
+    if (node.material.name.includes("5fd17a")) node.material.color.set(shirt);
+    if (node.material.name.includes("3a2a1a")) node.material.color.set(hair);
+  });
+  person.userData.villager = true;
+  return person;
+}
+
+/** The villager colours for a person emoji, or null. */
+export function villagerColors(emoji) {
+  const name = MODELS[emoji];
+  return name?.startsWith("villager:") ? name.split(":").slice(1) : null;
+}
+
 const WALK_SPEED = 3.2;
 const HERO_RADIUS = 0.28;
 const tileGeometry = new THREE.BoxGeometry(1, 0.12, 1);
@@ -210,14 +228,7 @@ class RoomView {
   }
 
   villager(shirt, hair) {
-    const person = ownMaterials(this.furniture("villager"));
-    person.traverse(node => {
-      if (!node.isMesh) return;
-      if (node.material.name.includes("5fd17a")) node.material.color.set(shirt);
-      if (node.material.name.includes("3a2a1a")) node.material.color.set(hair);
-    });
-    person.userData.villager = true;
-    return person;
+    return makeVillager(this.libs.furniture, shirt, hair);
   }
 
   syncCells() {
