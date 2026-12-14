@@ -213,19 +213,40 @@ def join_free(name, parts, pivot):
     return obj
 
 
-def eyes(x, y, z, gap=0.18, r=0.11, pupil="#1d2333"):
+def tube(color, points, r):
+    """A smooth rounded tube through *points* (used for the smiling mouth)."""
+    curve = bpy.data.curves.new("tube", "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = r
+    curve.bevel_resolution = 3
+    curve.use_fill_caps = True
+    spline = curve.splines.new("POLY")
+    spline.points.add(len(points) - 1)
+    for pt, co in zip(spline.points, points):
+        pt.co = (*co, 1)
+    obj = bpy.data.objects.new("tube", curve)
+    bpy.context.collection.objects.link(obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.convert(target="MESH")
+    obj = bpy.context.active_object
+    return _finish(obj, color, (1, 1, 1), (0, 0, 0), smooth=True)
+
+
+def eyes(x, y, z, gap=0.18, r=0.11, pupil="#2b2140"):
+    """Friendly cartoon eyes: glossy dark ovals with a sparkle, set into the face."""
     parts = []
     for side in (-1, 1):
-        parts.append(ball("#ffffff", (x + side * gap, y, z), r, seg=10, rings=6))
-        parts.append(ball(pupil, (x + side * gap, y - r * 0.75, z - r * 0.1), r * 0.5, seg=8, rings=5))
+        parts.append(ball(pupil, (x + side * gap, y + r * 0.35, z), r, scale=(0.85, 0.45, 1.15), seg=14, rings=8, rough=0.25))
+        parts.append(ball("#ffffff", (x + side * gap - r * 0.28, y - r * 0.12, z + r * 0.4), r * 0.32, seg=8, rings=5, emit=0.4))
     return parts
 
 
-def smile(x, y, z, w=0.16, color="#7a2f2f"):
-    """A curved smile made of small beads along the lower half of an ellipse."""
-    r = max(w * 0.16, 0.012)
-    return [ball(color, (x + w * math.cos(math.radians(a)), y, z + w * 0.55 * math.sin(math.radians(a))), r, seg=6, rings=4)
-            for a in range(200, 345, 18)]
+def smile(x, y, z, w=0.16, color="#a8434f"):
+    """A soft curved smile."""
+    pts = [(x + w * math.cos(math.radians(a)), y, z + w * 0.5 * math.sin(math.radians(a))) for a in range(205, 340, 15)]
+    return [tube(color, pts, max(w * 0.12, 0.01))]
 
 
 def reset_scene():
@@ -510,44 +531,117 @@ def build_world():
 # ---------------------------------------------------------------- characters
 
 
-SKIN = "#ffd2b0"
+SKIN = "#ffd9bf"
+CHEEK = "#ff9aa8"
+INK = "#2b2140"
+
+
+def on_head(center, R, yaw, pitch, out=0.0):
+    """A point on the head sphere; yaw turns right of the face, pitch looks up."""
+    y, p = math.radians(yaw), math.radians(pitch)
+    d = Vector((math.sin(y) * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p)))
+    return tuple(Vector(center) + d * (R + out)), (pitch, yaw)
+
+
+def decal(color, center, R, yaw, pitch, r, flat=0.32, tall=1.0, wide=1.0, out=0.0, **kw):
+    """A flattened ellipsoid lying on the head surface (eyes, cheeks, mouth)."""
+    loc, (p, y) = on_head(center, R, yaw, pitch, out)
+    return ball(color, loc, r, scale=(wide, flat, tall), rot=(-p, 0, y), seg=16, rings=10, **kw)
+
+
+def cute_face(center, R, ears=SKIN, frown=False, eye=INK, mouth="#c8505a", nose=True):
+    parts = []
+    for side in (-1, 1):
+        # big glossy eyes: a dark oval resting on the face with two sparkles
+        parts.append(decal(eye, center, R, side * 21, -6, R * 0.2, flat=0.35, tall=1.25, wide=0.95, rough=0.25))
+        parts.append(decal("#ffffff", center, R, side * 21 - 4, 1, R * 0.075, flat=0.5, out=R * 0.06, emit=0.4))
+        parts.append(decal("#ffffff", center, R, side * 21 + 4, -12, R * 0.035, flat=0.5, out=R * 0.06, emit=0.4))
+        # rosy cheeks
+        parts.append(decal(CHEEK, center, R, side * 40, -22, R * 0.16, flat=0.25, tall=0.65, wide=1.1, out=-R * 0.02))
+        if ears:
+            loc, _ = on_head(center, R, side * 88, -6, -R * 0.08)
+            parts.append(ball(ears, loc, R * 0.2, scale=(0.55, 1, 1)))
+    # small smiling mouth
+    pts = []
+    for i in range(9):
+        t = -1 + i / 4
+        bend = (1 - t * t) * 6
+        loc, _ = on_head(center, R, t * 11, -27 + (bend - 4 if frown else -bend), R * 0.005)
+        pts.append(loc)
+    parts.append(tube(mouth, pts, R * 0.028))
+    if nose:
+        loc, _ = on_head(center, R, 0, -15, -R * 0.02)
+        parts.append(ball("#f5b998", loc, R * 0.06))
+    return parts
+
+
+def cute_hair(center, R, color, long=False, bun=False):
+    cx, cy, cz = center
+    parts = [ball(color, (cx, cy + R * 0.12, cz + R * 0.1), R * 1.06, seg=20, rings=12)]
+    # fluffy bangs across the forehead
+    for yaw, pitch, s in ((-36, 30, 0.95), (-14, 36, 1.0), (10, 35, 1.05), (32, 30, 0.95)):
+        parts.append(decal(color, center, R, yaw, pitch, R * 0.34 * s, flat=0.45, tall=0.8, wide=1.15, out=R * 0.02))
+    # side locks over the ears' top
+    for side in (-1, 1):
+        parts.append(decal(color, center, R, side * 70, 12, R * 0.3, flat=0.5, tall=1.1, out=R * 0.02))
+    if long:
+        parts.append(ball(color, (cx, cy + R * 0.45, cz - R * 0.45), R * 0.85, scale=(1.15, 0.7, 1.3)))
+    if bun:
+        parts.append(ball(color, (cx, cy + R * 0.35, cz + R * 0.95), R * 0.38))
+    return parts
+
+
+def cute_body(shirt, pants, shoes="#5a3a2a", head_z=0.8, R=0.3, right_arm_up=False):
+    parts = [
+        # round tummy and shorts
+        ball(shirt, (0, 0, 0.4), 0.2, scale=(1, 0.88, 1.05), seg=18, rings=10),
+        ball(pants, (0, 0, 0.27), 0.185, scale=(1, 0.86, 0.6), seg=18, rings=10),
+        # stubby legs and round shoes
+        ball(pants, (-0.085, 0, 0.16), 0.075, scale=(1, 1, 1.3)),
+        ball(pants, (0.085, 0, 0.16), 0.075, scale=(1, 1, 1.3)),
+        ball(shoes, (-0.09, -0.03, 0.05), 0.08, scale=(1, 1.35, 0.65), rough=0.5),
+        ball(shoes, (0.09, -0.03, 0.05), 0.08, scale=(1, 1.35, 0.65), rough=0.5),
+        # neck
+        cyl(SKIN, (0, 0, head_z - R * 0.95), 0.07, 0.12, verts=12, smooth=True),
+        # left arm hanging, a little out
+        ball(shirt, (-0.215, 0, 0.45), 0.065, scale=(1, 1, 1.7), rot=(0, -22, 0)),
+        ball(SKIN, (-0.265, 0, 0.32), 0.058),
+    ]
+    if right_arm_up:
+        parts += [ball(shirt, (0.215, -0.07, 0.47), 0.065, scale=(1, 1, 1.7), rot=(-55, 22, 0)),
+                  ball(SKIN, (0.26, -0.17, 0.4), 0.058)]
+    else:
+        parts += [ball(shirt, (0.215, 0, 0.45), 0.065, scale=(1, 1, 1.7), rot=(0, 22, 0)),
+                  ball(SKIN, (0.265, 0, 0.32), 0.058)]
+    return parts
 
 
 def build_hero(name, chef=False):
+    head = (0, 0, 0.8)
+    R = 0.3
+    shirt = "#ffffff" if chef else "#ff6b5a"
     parts = [
-        # legs and shoes
-        cyl("#3a5bd0", (-0.09, 0, 0.18), 0.06, 0.3, verts=8),
-        cyl("#3a5bd0", (0.09, 0, 0.18), 0.06, 0.3, verts=8),
-        ball("#4a2a14", (-0.09, -0.04, 0.03), 0.075, scale=(1, 1.4, 0.6)),
-        ball("#4a2a14", (0.09, -0.04, 0.03), 0.075, scale=(1, 1.4, 0.6)),
-        # body
-        cone("#ffffff" if chef else "#ff5a4a", (0, 0, 0.5), 0.2, 0.15, 0.4, verts=12),
-        # arms
-        cyl(SKIN if chef else "#ff5a4a", (-0.21, 0, 0.52), 0.045, 0.3, verts=8, rot=(0, -20, 0)),
-        cyl("#ffffff" if chef else "#ff5a4a", (0.22, -0.08, 0.6), 0.045, 0.3, verts=8, rot=(-50, 20, 0)),
-        ball(SKIN, (0.27, -0.2, 0.7), 0.05),
-        # head
-        ball(SKIN, (0, 0, 0.92), 0.25),
-        ball("#5a3218", (0, 0.04, 1.02), 0.25, scale=(1.05, 1.0, 0.7)),
-        *eyes(0, -0.22, 0.92, gap=0.09, r=0.05),
-        *smile(0, -0.235, 0.84, w=0.06),
-        ball("#ff9b9b", (-0.15, -0.18, 0.86), 0.035, scale=(1, 0.4, 0.7)),
-        ball("#ff9b9b", (0.15, -0.18, 0.86), 0.035, scale=(1, 0.4, 0.7)),
-        # magic wand
-        cyl("#5a3a8a", (0.3, -0.33, 0.84), 0.018, 0.4, verts=6, rot=(-40, 15, 0)),
-        star("#ffe14d", (0.36, -0.46, 1.0), 0.08, 0.035, 0.04, rot=(90, 0, 0), emit=1.5),
+        *cute_body(shirt, "#3d6fe0", head_z=head[2], R=R, right_arm_up=True),
+        ball(SKIN, head, R, seg=24, rings=16),
+        *cute_face(head, R),
+        *cute_hair(head, R, "#6b3a1f"),
+        # magic wand with a glowing star
+        cyl("#8a5ad8", (0.28, -0.3, 0.47), 0.016, 0.34, verts=8, rot=(-55, 0, 0)),
+        star("#ffe14d", (0.28, -0.44, 0.57), 0.075, 0.035, 0.04, rot=(90, 0, 0), emit=1.2),
     ]
     if chef:
         parts += [
-            cyl("#ffffff", (0, 0.02, 1.18), 0.17, 0.18, verts=12),
-            ball("#ffffff", (0, 0.02, 1.32), 0.2, scale=(1, 1, 0.65)),
-            *[ball("#e0e0e0", (0, -0.155, z), 0.025, seg=6, rings=4) for z in (0.42, 0.52, 0.62)],
-            box("#e8352b", (0, -0.16, 0.7), (0.12, 0.03, 0.05)),
+            cyl("#ffffff", (0, 0.03, 1.1), 0.2, 0.16, verts=16, smooth=True),
+            ball("#ffffff", (0, 0.03, 1.24), 0.24, scale=(1, 1, 0.6), seg=18, rings=10),
+            *[ball("#e0e0e0", (0, -0.18, z), 0.022, seg=8, rings=5) for z in (0.36, 0.44, 0.52)],
+            ball("#e8352b", (0, -0.12, 0.58), 0.06, scale=(1.4, 0.6, 0.7)),
         ]
     else:
         parts += [
-            cone("#ffd23f", (0, 0.16, 0.48), 0.24, 0.12, 0.5, verts=4, rot=(-8, 0, 45), scale=(1, 0.15, 1)),
-            box("#ffd23f", (0, -0.17, 0.38), (0.36, 0.02, 0.05)),
+            # little yellow cape and belt
+            ball("#ffd23f", (0, 0.13, 0.42), 0.2, scale=(1.05, 0.25, 1.15)),
+            torus("#ffd23f", (0, 0, 0.33), 0.18, 0.025, scale=(1, 0.88, 1)),
+            star("#ffd23f", (0, -0.17, 0.46), 0.05, 0.022, 0.03, rot=(90, 0, 0)),
         ]
     join(name, parts)
 
@@ -557,34 +651,51 @@ def build_characters():
     build_hero("hero")
     build_hero("chef-hero", chef=True)
 
-    # octopus
-    octo = [ball("#a35ad8", (0, 0, 0.75), 0.42, scale=(1, 1, 1.1)),
-            *eyes(0, -0.37, 0.8, gap=0.15, r=0.1), *smile(0, -0.39, 0.62, w=0.1)]
+    # octopus: a round friendly head with curly rounded tentacles
+    head = (0, 0, 0.72)
+    octo = [ball("#b06ae0", head, 0.42, seg=24, rings=16),
+            *cute_face(head, 0.42, ears=None, nose=False),
+            ball("#d9a8ff", (0.2, 0.05, 1.08), 0.07, scale=(1, 1, 0.5)),
+            ball("#d9a8ff", (-0.17, 0.12, 1.1), 0.055, scale=(1, 1, 0.5)),
+            ball("#d9a8ff", (0.33, 0.12, 0.92), 0.045, scale=(0.5, 1, 1))]
     for i in range(8):
         a = math.radians(i * 45 + 22)
-        octo.append(cone("#8e47c4", (0.33 * math.cos(a), 0.33 * math.sin(a), 0.25), 0.1, 0.03, 0.5,
-                         verts=8, rot=(math.degrees(-0.5 * math.sin(a)), math.degrees(0.5 * math.cos(a)), 0)))
-    octo += [ball("#d9a8ff", (0.2, -0.2, 1.05), 0.06), ball("#d9a8ff", (-0.18, -0.12, 1.1), 0.05)]
+        for k in range(5):
+            d = 0.24 + k * 0.075
+            z = 0.36 - k * 0.07 + (0.06 * (k - 3) if k > 3 else 0)
+            octo.append(ball("#a35ad8", (d * math.cos(a), d * math.sin(a), max(z, 0.06)), 0.085 - k * 0.009, seg=12, rings=8))
     join("octopus", octo)
 
-    def mage(name, robe, trim, orb):
+    def mage(name, robe, trim, orb, beard):
+        head = (0, 0, 0.82)
+        R = 0.26
         join(name, [
-            cone(robe, (0, 0, 0.42), 0.34, 0.12, 0.84, verts=12),
-            box(trim, (0, -0.2, 0.42), (0.08, 0.04, 0.8), rot=(12, 0, 0)),
-            ball(SKIN, (0, 0, 0.95), 0.2),
-            *eyes(0, -0.18, 0.96, gap=0.07, r=0.045),
-            cone(robe, (0, 0, 1.3), 0.26, 0.0, 0.55, verts=12, rot=(8, 0, 0)),
-            torus(trim, (0, 0, 1.08), 0.22, 0.04),
-            cyl("#7a4a22", (0.35, -0.05, 0.6), 0.025, 1.1, verts=6),
-            ball(orb, (0.35, -0.05, 1.2), 0.11, emit=2.0, rough=0.2),
-            cyl(robe, (0.22, -0.05, 0.62), 0.05, 0.24, verts=8, rot=(0, 70, 0)),
+            cone(robe, (0, 0, 0.32), 0.3, 0.16, 0.64, verts=24, smooth=True),
+            ball(robe, (0, 0, 0.62), 0.17, scale=(1, 0.9, 0.7), seg=18, rings=10),
+            torus(trim, (0, 0, 0.04), 0.29, 0.03, seg=24),
+            ball(robe, (-0.2, -0.02, 0.48), 0.06, scale=(1, 1, 1.7), rot=(0, -20, 0)),
+            ball(SKIN, (-0.24, -0.02, 0.36), 0.05),
+            ball(robe, (0.2, -0.06, 0.5), 0.06, scale=(1, 1, 1.7), rot=(-50, 20, 0)),
+            ball(SKIN, (0.25, -0.14, 0.44), 0.05),
+            ball(SKIN, head, R, seg=24, rings=16),
+            *cute_face(head, R),
+            *cute_hair(head, R, beard),
+            # soft floppy wizard hat with a star
+            cyl(robe, (0, 0.02, 1.02), 0.32, 0.05, verts=24, smooth=True),
+            torus(trim, (0, 0.02, 1.06), 0.2, 0.035, seg=24),
+            cone(robe, (0, 0.04, 1.28), 0.21, 0.07, 0.48, verts=20, rot=(-10, 0, 0), smooth=True),
+            ball(robe, (0, 0.1, 1.5), 0.07),
+            star(trim, (0, -0.15, 1.24), 0.07, 0.03, 0.03, rot=(80, 0, 0), emit=0.8),
+            cyl("#9a6a3c", (0.28, -0.14, 0.55), 0.022, 1.0, verts=8, smooth=True),
+            ball(orb, (0.28, -0.14, 1.08), 0.1, emit=1.5, rough=0.2),
         ])
 
-    mage("reef-mage", "#6a3fb5", "#ffd23f", "#e08aff")
-    mage("wave-mage", "#2c6fc0", "#9ee2ff", "#7de8ff")
+    mage("reef-mage", "#7a4fc5", "#ffd23f", "#e08aff", "#5a3218")
+    mage("wave-mage", "#2f7fd0", "#9ee2ff", "#7de8ff", "#2d2a2a")
 
-    whale = [ball("#3f7fd0", (0, 0, 0.5), 0.5, scale=(1.4, 0.95, 0.85)),
-             ball("#cfe6ff", (0, -0.05, 0.3), 0.42, scale=(1.3, 0.85, 0.5)),
+    whale = [ball("#3f7fd0", (0, 0, 0.5), 0.5, scale=(1.4, 0.95, 0.85), seg=28, rings=16),
+             ball("#cfe6ff", (0, -0.05, 0.3), 0.42, scale=(1.3, 0.85, 0.5), seg=24, rings=12),
+             ball("#ff9aa8", (-0.55, -0.3, 0.5), 0.05, scale=(1, 0.4, 0.6)),
              cone("#3f7fd0", (0.75, 0, 0.6), 0.25, 0.04, 0.4, verts=4, rot=(0, -60, 0), scale=(1, 0.3, 1)),
              *eyes(-0.38, -0.36, 0.62, gap=0.13, r=0.08), *smile(-0.4, -0.42, 0.42, w=0.12),
              cyl("#bfe8ff", (-0.05, 0, 1.05), 0.04, 0.3, verts=6)]
@@ -592,15 +703,15 @@ def build_characters():
         whale.append(ball("#bfe8ff", (-0.05 + 0.12 * math.cos(math.radians(a)), 0.12 * math.sin(math.radians(a)), 1.22), 0.07))
     join("whale", whale)
 
-    tree = [cyl("#8a5a2b", (0, 0, 0.45), 0.2, 0.9, verts=8),
-            ball("#3f9c3b", (0, 0, 1.05), 0.45, seg=10, rings=7),
-            ball("#5cbf4a", (-0.25, -0.1, 1.2), 0.25, seg=8, rings=5),
-            ball("#5cbf4a", (0.28, -0.05, 1.15), 0.22, seg=8, rings=5),
+    tree = [cyl("#8a5a2b", (0, 0, 0.45), 0.2, 0.9, verts=20, smooth=True),
+            ball("#3f9c3b", (0, 0, 1.05), 0.45, seg=20, rings=12),
+            ball("#5cbf4a", (-0.25, -0.1, 1.2), 0.25, seg=16, rings=10),
+            ball("#5cbf4a", (0.28, -0.05, 1.15), 0.22, seg=16, rings=10),
             *eyes(0, -0.18, 0.6, gap=0.08, r=0.06), *smile(0, -0.2, 0.42, w=0.07, color="#3a1a0a"),
             cyl("#8a5a2b", (-0.3, 0, 0.6), 0.05, 0.4, verts=6, rot=(0, -55, 0)),
             cyl("#8a5a2b", (0.3, 0, 0.6), 0.05, 0.4, verts=6, rot=(0, 55, 0)),
-            cone("#8a5a2b", (-0.12, 0, 0.05), 0.12, 0.0, 0.2, verts=6, rot=(180, 0, 0)),
-            cone("#8a5a2b", (0.12, 0, 0.05), 0.12, 0.0, 0.2, verts=6, rot=(180, 0, 0))]
+            ball("#7a4a22", (-0.14, -0.04, 0.05), 0.11, scale=(1.2, 1.3, 0.5)),
+            ball("#7a4a22", (0.14, -0.04, 0.05), 0.11, scale=(1.2, 1.3, 0.5))]
     join("tree", tree)
 
     bus = [box("#ffcc1f", (0, 0, 0.5), (1.2, 0.55, 0.6)),
@@ -616,18 +727,26 @@ def build_characters():
     bus.append(ball("#7a2f2f", (-0.61, 0, 0.42), 0.06, scale=(0.3, 1.4, 0.5)))
     join("bus", bus)
 
-    robot = [box("#b8c4d4", (0, 0, 0.5), (0.5, 0.4, 0.5)),
-             box("#d8e2ee", (0, 0, 0.98), (0.42, 0.36, 0.36)),
-             ball("#ff3d3d", (-0.1, -0.18, 1.0), 0.06, emit=2.5),
-             ball("#ff3d3d", (0.1, -0.18, 1.0), 0.06, emit=2.5),
-             box("#2d2a4a", (0, -0.185, 0.88), (0.2, 0.02, 0.04)),
-             cyl("#8892a2", (0, 0, 1.22), 0.02, 0.14, verts=6),
-             ball("#ffd23f", (0, 0, 1.31), 0.05, emit=1.5),
-             box("#4fa8ff", (0, -0.205, 0.55), (0.22, 0.02, 0.16), emit=0.5),
-             cyl("#8892a2", (-0.32, 0, 0.55), 0.05, 0.4, verts=8),
-             cyl("#8892a2", (0.32, 0, 0.55), 0.05, 0.4, verts=8),
-             box("#8892a2", (-0.12, 0, 0.12), (0.14, 0.2, 0.24)),
-             box("#8892a2", (0.12, 0, 0.12), (0.14, 0.2, 0.24))]
+    robot = [cyl("#c9d6e6", (0, 0, 0.5), 0.27, 0.5, verts=24, smooth=True),
+             ball("#c9d6e6", (0, 0, 0.75), 0.27, scale=(1, 1, 0.3), seg=24, rings=10),
+             ball("#c9d6e6", (0, 0, 0.25), 0.27, scale=(1, 1, 0.3), seg=24, rings=10),
+             ball("#e4ecf5", (0, 0, 1.0), 0.28, scale=(1.15, 1, 0.9), seg=24, rings=16),
+             ball("#2b3550", (0, -0.2, 1.0), 0.22, scale=(1.05, 0.45, 0.7), seg=20, rings=12, rough=0.3),
+             *eyes(0, -0.31, 1.03, gap=0.08, r=0.05, pupil="#7de8ff"),
+             *smile(0, -0.31, 0.95, w=0.045, color="#7de8ff"),
+             ball("#ff9aa8", (-0.2, -0.2, 0.93), 0.035, scale=(1, 0.4, 0.6)),
+             ball("#ff9aa8", (0.2, -0.2, 0.93), 0.035, scale=(1, 0.4, 0.6)),
+             cyl("#8892a2", (0, 0, 1.3), 0.015, 0.14, verts=8),
+             ball("#ffd23f", (0, 0, 1.38), 0.05, emit=1.5),
+             ball("#8892a2", (-0.32, 0, 1.0), 0.06, scale=(0.6, 1, 1)),
+             ball("#8892a2", (0.32, 0, 1.0), 0.06, scale=(0.6, 1, 1)),
+             ball("#4fa8ff", (0, -0.26, 0.55), 0.09, scale=(1, 0.3, 1), emit=0.5),
+             ball("#a8b4c4", (-0.33, 0, 0.55), 0.06, scale=(1, 1, 2)),
+             ball("#a8b4c4", (0.33, 0, 0.55), 0.06, scale=(1, 1, 2)),
+             ball("#8892a2", (-0.35, 0, 0.38), 0.065),
+             ball("#8892a2", (0.35, 0, 0.38), 0.065),
+             ball("#8892a2", (-0.12, -0.02, 0.1), 0.09, scale=(1, 1.3, 0.8)),
+             ball("#8892a2", (0.12, -0.02, 0.1), 0.09, scale=(1, 1.3, 0.8))]
     join("robot", robot)
 
     fish = [ball("#4fc3f7", (0, 0, 0.6), 0.36, scale=(1.4, 0.7, 0.9)),
@@ -638,23 +757,24 @@ def build_characters():
             ball("#9ee2ff", (0.05, -0.3, 0.8), 0.3, scale=(0.9, 0.1, 0.45), rot=(-30, 0, 0))]
     join("fish", fish)
 
-    boss = [ball("#5b2a86", (0, 0, 0.95), 0.75, scale=(1.05, 0.9, 1.1)),
-            ball("#7d45b0", (0, -0.25, 0.75), 0.5, scale=(1.1, 0.7, 0.9)),
-            cone("#fff2c8", (-0.45, 0, 1.75), 0.14, 0.0, 0.45, verts=8, rot=(0, -25, 0)),
-            cone("#fff2c8", (0.45, 0, 1.75), 0.14, 0.0, 0.45, verts=8, rot=(0, 25, 0)),
-            ball("#ffe14d", (-0.25, -0.6, 1.2), 0.13, emit=2.0),
-            ball("#ffe14d", (0.25, -0.6, 1.2), 0.13, emit=2.0),
-            ball("#1d0f2a", (-0.25, -0.71, 1.2), 0.06),
-            ball("#1d0f2a", (0.25, -0.71, 1.2), 0.06),
-            box("#1d0f2a", (0, -0.66, 0.82), (0.5, 0.04, 0.12)),
-            cone("#ffffff", (-0.12, -0.69, 0.78), 0.05, 0.0, 0.1, verts=4, rot=(180, 0, 0)),
-            cone("#ffffff", (0.12, -0.69, 0.78), 0.05, 0.0, 0.1, verts=4, rot=(180, 0, 0)),
-            cyl("#5b2a86", (-0.8, -0.1, 0.9), 0.14, 0.6, verts=8, rot=(0, -60, 0)),
-            cyl("#5b2a86", (0.8, -0.1, 0.9), 0.14, 0.6, verts=8, rot=(0, 60, 0)),
-            ball("#3d1a5c", (-0.3, -0.1, 0.12), 0.25, scale=(1, 1.3, 0.6)),
-            ball("#3d1a5c", (0.3, -0.1, 0.12), 0.25, scale=(1, 1.3, 0.6))]
-    for i in range(5):
-        boss.append(cone("#ff5ad1", (0, 0.45 + 0.0 * i, 0.6 + i * 0.25), 0.12, 0.0, 0.25, verts=6, rot=(-70, 0, 0)))
+    # the boss: a big grumpy-but-cute purple blob
+    head = (0, 0, 0.95)
+    boss = [ball("#6a35a0", head, 0.78, seg=28, rings=18),
+            ball("#9b6ad0", (0, -0.4, 0.42), 0.4, scale=(1.1, 0.5, 0.6), seg=20, rings=12),
+            *cute_face(head, 0.78, ears=None, nose=False, frown=True, mouth="#2b1640"),
+            # little angry brows
+            *[decal("#2b1640", head, 0.78, side * 21, 13, 0.1, flat=0.3, tall=0.3, wide=1.4, out=0.01)
+              for side in (-1, 1)],
+            # tiny rounded fangs
+            *[decal("#ffffff", head, 0.78, side * 6, -31, 0.03, flat=0.6, tall=1.3, out=-0.012) for side in (-1, 1)],
+            cone("#ffe6a8", (-0.42, 0, 1.68), 0.14, 0.03, 0.36, verts=16, rot=(0, -25, 0), smooth=True),
+            cone("#ffe6a8", (0.42, 0, 1.68), 0.14, 0.03, 0.36, verts=16, rot=(0, 25, 0), smooth=True),
+            ball("#6a35a0", (-0.78, -0.1, 0.85), 0.18, scale=(1, 1, 1.5), rot=(0, -40, 0)),
+            ball("#6a35a0", (0.78, -0.1, 0.85), 0.18, scale=(1, 1, 1.5), rot=(0, 40, 0)),
+            ball("#4a2470", (-0.3, -0.1, 0.12), 0.24, scale=(1, 1.3, 0.6)),
+            ball("#4a2470", (0.3, -0.1, 0.12), 0.24, scale=(1, 1.3, 0.6))]
+    for i in range(4):
+        boss.append(cone("#ff7ad9", (0, 0.6 + 0.05 * math.sin(i), 0.7 + i * 0.28), 0.1, 0.02, 0.22, verts=12, rot=(-70, 0, 0), smooth=True))
     join("boss-monster", boss)
 
     export(OUT / "characters.glb")
@@ -769,13 +889,10 @@ def build_furniture():
 
     # A villager; the game recolours shirt / hair per character.
     join("villager", [
-        cyl("#3a5bd0", (-0.07, 0, 0.15), 0.05, 0.26, verts=8), cyl("#3a5bd0", (0.07, 0, 0.15), 0.05, 0.26, verts=8),
-        cone("#5fd17a", (0, 0, 0.42), 0.17, 0.13, 0.34, verts=12),
-        cyl("#5fd17a", (-0.18, 0, 0.42), 0.04, 0.26, verts=8, rot=(0, -15, 0)),
-        cyl("#5fd17a", (0.18, 0, 0.42), 0.04, 0.26, verts=8, rot=(0, 15, 0)),
-        ball(SKIN, (0, 0, 0.75), 0.2),
-        ball("#3a2a1a", (0, 0.04, 0.83), 0.2, scale=(1.05, 1.0, 0.7)),
-        *eyes(0, -0.18, 0.76, gap=0.07, r=0.04), *smile(0, -0.19, 0.69, w=0.05),
+        *cute_body("#5fd17a", "#4a5a8a", head_z=0.8, R=0.3),
+        ball(SKIN, (0, 0, 0.8), 0.3, seg=24, rings=16),
+        *cute_face((0, 0, 0.8), 0.3),
+        *cute_hair((0, 0, 0.8), 0.3, "#3a2a1a"),
     ])
     export(OUT / "furniture.glb")
 
