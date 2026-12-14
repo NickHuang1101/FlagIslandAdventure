@@ -1,7 +1,7 @@
 "use strict";
 
 import { playStarIsland } from "./star-island.js";
-import { mountWorldMap } from "../three/world-map.js";
+import { sailTo, mountWorldMap } from "../three/world-map.js";
 import { mountBattleStage } from "../three/battle-stage.js";
 import { mountRoom } from "../three/room.js";
 import { mountField } from "../three/field.js";
@@ -251,6 +251,7 @@ function render() {
     add("回到地圖", () => go(state.departed ? "map" : "home"), true);
   } else if (view === "map") {
     renderMap();
+    if (state.area !== 2 && game.querySelector(".three-map")) add("🧭 選島出航", openIslandMenu);
     say(state.area === 2 ? "" : won() ? "愛心修好了！精靈們都在笑。"
       : state.area === 1 ? "點旗子玩小遊戲，或找找小船上的鑰匙。" : "去飯店旁挖金子，或點一座旗子島！");
     mapTitles.forEach((title, area) => {
@@ -409,6 +410,35 @@ function pinStatus(id) {
   }
   return "";
 }
+/** A big, simple list of the islands in this sea; picking one sails there by itself. */
+function openIslandMenu() {
+  const chart = game.querySelector(".three-map");
+  if (!chart) return;
+  chart.querySelector(".island-menu")?.remove();
+  const menu = document.createElement("div");
+  menu.className = "island-menu";
+  menu.setAttribute("role", "dialog");
+  menu.setAttribute("aria-label", "選擇要去的島");
+  const title = document.createElement("h3");
+  title.textContent = "要開船去哪裡？";
+  const list = document.createElement("div");
+  list.className = "island-menu-list";
+  for (const [id, label, icon] of maps[state.area]) {
+    const status = pinStatus(id);
+    const pick = button("", () => {
+      menu.remove();
+      if (sailTo(id)) message.textContent = "⛵ 開往" + label + "……";
+    }, { className: "island-choice " + status, label: label + (status === "done" ? "，已完成" : status === "locked" ? "，尚未解鎖" : "") });
+    pick.innerHTML = '<span aria-hidden="true">' + icon + "</span>" + label
+      + (status === "done" ? ' <b aria-hidden="true">✓</b>' : status === "locked" ? ' <b aria-hidden="true">🔒</b>' : "");
+    list.append(pick);
+  }
+  const close = button("✕ 關閉", () => menu.remove(), { className: "secondary island-menu-close" });
+  menu.append(title, list, close);
+  chart.append(menu);
+  list.querySelector("button")?.focus();
+}
+
 function renderMap() {
   const area = view === "home" ? 0 : state.area;
   const visiblePins = view === "home" ? maps[0].filter(([id]) => id === "home" || id === "hotel") : maps[area];
@@ -417,6 +447,7 @@ function renderMap() {
   const chart = game.firstElementChild;
   const canvas = chart.querySelector("canvas");
   const pins3d = [];
+  let sea3d = false;
   visiblePins.forEach(([id, label, icon, x, y]) => {
     if (view === "home" && id !== "home") {
       // The hotel is the destination: show its 3D island, but no button yet.
@@ -424,7 +455,11 @@ function renderMap() {
       return;
     }
     const status = pinStatus(id);
-    const node = button("", () => visit(id, x, y), {
+    const node = button("", () => {
+      // In 3D the boat sails there by itself, then goes ashore.
+      if (sea3d && sailTo(id)) return void (message.textContent = "⛵ 開往" + label + "……");
+      visit(id, x, y);
+    }, {
       className: "pin " + status + (islands[id] ? " mission-pin" : ""),
       label: label + (status === "done" ? "，已完成" : status === "locked" ? "，尚未解鎖" : ""),
     });
@@ -451,6 +486,7 @@ function renderMap() {
     onMove: (x, y) => { position = [x, y]; },
   });
   if (shown3d) {
+    sea3d = true;
     chart.classList.add("three-map");
     canvas.remove();
     if (!area) {
