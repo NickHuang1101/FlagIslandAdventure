@@ -1,0 +1,188 @@
+/* ------------------------------------------------------------------
+   Fit the whole game into one screen (phone, iPad, desktop).
+   main is a column of header / game / controls that is exactly the
+   visible viewport; the game area flexes and 3D views fill it.
+   On short landscape phones the controls move to a side column.
+   ------------------------------------------------------------------ */
+html, body { height: 100%; }
+body {
+  padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+main {
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+header { flex: none; padding: 8px 4px 0; }
+h1 { font-size: clamp(1.2rem, 3.6vw, 2.1rem); }
+#game {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-width: 3px;
+  border-radius: 22px;
+  box-shadow: 0 5px #082838;
+}
+#game > * { flex: 1 0 auto; min-height: 0; }
+#controls { flex: none; margin-top: 0; padding: 8px 12px 10px; border-radius: 18px; max-height: 34dvh; overflow-y: auto; }
+#message { margin-bottom: 6px; font-size: .95rem; line-height: 1.35; }
+#actions { gap: 7px; }
+#actions button { min-height: 46px; padding: 6px 13px; }
+
+/* Scenes that hold a 3D view: a tight column where the 3D view takes the rest. */
+#game > :has(.three-canvas) { flex: 1 1 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; overflow: hidden; }
+#game > :has(.three-canvas) > :not(.three-map, .three-room, .three-field, .game-stage, .three-canvas, :has(.three-canvas)) { flex: none; align-self: center; }
+#game > :has(.three-canvas) > h2 { font-size: clamp(1.1rem, 3.2vw, 1.8rem); }
+#game > :has(.three-canvas) > p:not(.badge) { font-size: .88rem; }
+.map.three-map,
+.house-floor.three-room,
+.three-field.three-field,
+.game-stage,
+.camp-stage, .ocean-stage, .race-stage, .star-stage,
+#game > :has(.three-canvas) > :has(.three-canvas) {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 170px;
+  width: 100%;
+  margin: 0;
+}
+.map.three-map { min-height: 0; border-radius: 0; }
+#game > .map.three-map { padding: 0; }
+.house-board:has(.three-room) { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; width: 100%; }
+
+/* Thumb joystick (bottom-left), replaces the four-button pad. */
+.sail-pad, .joystick {
+  position: absolute;
+  left: 14px;
+  right: auto;
+  bottom: 14px;
+  z-index: 1002;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff55 0 55%, #ffffff88 56%);
+  border: 3px solid #ffffffcc;
+  box-shadow: 0 3px 10px #0003;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.joystick-knob {
+  position: absolute;
+  inset: 28%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #ffd84d 60%, #e0a81a);
+  box-shadow: 0 3px 6px #0004;
+  transition: transform .08s;
+  pointer-events: none;
+}
+.joystick.is-held .joystick-knob { transition: none; }
+.joystick-key {
+  position: absolute;
+  width: 1px; height: 1px; min-height: 0; padding: 0;
+  overflow: hidden; clip-path: inset(50%);
+}
+.joystick-key:focus-visible { width: 40px; height: 40px; clip-path: none; z-index: 2; background: #fff; }
+.joystick-key.sail-up:focus-visible { top: -44px; left: 36px; }
+.joystick-key.sail-down:focus-visible { bottom: -44px; left: 36px; }
+.joystick-key.sail-left:focus-visible { left: -44px; top: 36px; }
+.joystick-key.sail-right:focus-visible { right: -44px; top: 36px; }
+.sail-help { left: auto; right: 12px; bottom: 10px; }
+.dock-prompt, .room-prompt { bottom: 22px; left: auto; right: 14px; transform: none; max-width: calc(100% - 150px); }
+@media (hover: none), (pointer: coarse) {
+  .sail-pad, .joystick { width: 124px; height: 124px; left: 16px; bottom: 16px; }
+  .sail-help { display: none; }
+}
+@media (max-width: 600px) { .dock-prompt { bottom: 22px; } }
+
+/* Pins / labels on the sea map scale down on small screens. */
+@media (max-width: 700px), (max-height: 500px) {
+  .three-map .pin, .three-map .gift-pin { min-width: 46px; min-height: 42px; font-size: .68rem; padding: 2px 6px; }
+  .three-map .pin span { font-size: 1.25rem; }
+  .map-title { font-size: .75rem; top: 8px; left: 8px; }
+}
+
+/* Short landscape screens (phones): game on the left, controls on the right. */
+@media (orientation: landscape) and (max-height: 520px) {
+  main {
+    max-width: none;
+    display: grid;
+    grid-template: "header header" auto "game controls" 1fr / 1fr minmax(190px, 30%);
+    gap: 6px 8px;
+  }
+  header { grid-area: header; padding: 4px 4px 0; gap: 4px 14px; }
+  h1 { font-size: 1.05rem; }
+  #pack { font-size: .78rem; }
+  #game { grid-area: game; }
+  #controls { grid-area: controls; max-height: none; overflow-y: auto; display: flex; flex-direction: column; }
+  #message { font-size: .85rem; }
+  #actions { flex-direction: column; flex-wrap: nowrap; }
+  #actions button { width: 100%; min-height: 42px; font-size: .9rem; }
+  #game > :has(.three-canvas) { padding: 4px; gap: 4px; }
+  #game > :has(.three-canvas) > p:not(.badge) { display: none; }
+  #game > :has(.three-canvas) > h2 { font-size: 1rem; }
+  .badge { padding: 2px 10px; font-size: .8rem; }
+  .sail-pad, .joystick { width: 104px; height: 104px; left: 10px; bottom: 10px; }
+}
+
+/* Narrow portrait phones */
+@media (max-width: 500px) and (orientation: portrait) {
+  #actions button { flex: 1 1 40%; font-size: .9rem; }
+  #game > :has(.three-canvas) > p:not(.badge) { font-size: .8rem; }
+}
+
+/* Island picker: big buttons, the boat then sails there by itself. */
+.island-menu {
+  position: fixed;
+  inset: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  z-index: 3000;
+  max-width: 760px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: #f5fffbf2;
+  box-shadow: 0 6px 18px #0004;
+}
+.island-menu h3 { margin: 0; text-align: center; font-size: 1.15rem; }
+.island-menu-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+  align-content: start;
+  padding: 2px;
+}
+.island-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 6px 10px;
+  font-size: .95rem;
+  text-align: left;
+  background: #fff7cd;
+}
+.island-choice span { font-size: 1.6rem; line-height: 1; }
+.island-choice b { margin-left: auto; font-size: .9rem; }
+.island-choice.done { background: #d5ffdc; }
+.island-choice.locked { background: #eef3f2; }
+.island-menu-close { flex: none; align-self: center; min-width: 140px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .island-menu { padding: 8px; gap: 6px; }
+  .island-menu h3 { font-size: .95rem; }
+  .island-choice { min-height: 46px; font-size: .85rem; }
+  .island-choice span { font-size: 1.3rem; }
+  .island-menu-close { min-height: 40px; }
+}

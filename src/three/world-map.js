@@ -269,7 +269,20 @@ class SeaView {
 
   dock() {
     if (!this.nearby) return;
+    this.autopilot = null;
     this.data.onPick(this.nearby.userData.pinId);
+  }
+
+  /** Sail the boat by itself to island `id`, then go ashore. */
+  sailTo(id) {
+    const island = this.islands.find(item => item.userData.pinId === id);
+    if (!island) return false;
+    if (!this.boat) {
+      this.data.onPick(id);
+      return true;
+    }
+    this.autopilot = { island, time: 0, stuck: 0, side: 1 };
+    return true;
   }
 
   resize(width, height) {
@@ -300,12 +313,31 @@ class SeaView {
       const wish = new THREE.Vector3()
         .addScaledVector(forward, Number(this.input.up) - Number(this.input.down))
         .addScaledVector(right, Number(this.input.right) - Number(this.input.left));
-      if (wish.lengthSq()) wish.normalize().multiplyScalar(BOAT_SPEED);
+      if (wish.lengthSq()) this.autopilot = null;
+      const pilot = this.autopilot;
+      if (pilot) {
+        // Head for the island; slide sideways around anything in the way.
+        pilot.time += dt;
+        const home = pilot.island.userData.home;
+        const to = home.clone().sub(this.boatPosition).setY(0);
+        const gap = to.length() - pilot.island.userData.radius;
+        if (gap < 2.2 || pilot.time > 14) {
+          this.autopilot = null;
+          this.velocity.set(0, 0, 0);
+          this.data.onPick(pilot.island.userData.pinId);
+          return;
+        }
+        wish.copy(to.normalize());
+        if (pilot.stuck > 0.4) wish.add(new THREE.Vector3(-wish.z, 0, wish.x).multiplyScalar(1.6 * pilot.side)).normalize();
+        if (pilot.stuck > 2.5) { pilot.stuck = 0; pilot.side *= -1; }
+      }
+      if (wish.lengthSq()) wish.normalize().multiplyScalar(BOAT_SPEED * (pilot ? 1.25 : 1));
       this.velocity.lerp(wish, Math.min(1, dt * 2.5));
       const before = this.boatPosition.clone();
       this.boatPosition.addScaledVector(this.velocity, dt);
       this.pushOut(this.boatPosition);
       const moved = this.boatPosition.clone().sub(before);
+      if (this.autopilot) this.autopilot.stuck = moved.length() < BOAT_SPEED * dt * 0.35 && this.autopilot.time > 0.6 ? this.autopilot.stuck + dt : Math.max(0, this.autopilot.stuck - dt);
       if (this.velocity.lengthSq() > 0.5) {
         const heading = Math.atan2(-this.velocity.z, this.velocity.x);
         const diff = Math.atan2(Math.sin(heading - this.boatHeading), Math.cos(heading - this.boatHeading));
@@ -413,8 +445,13 @@ let view = null;
  * Render the explorable 3D sea inside the legacy `.map` element.
  * data: { area, pins: [{id, x, y, status, face, mission, node, giftNode, label}], boat, seaLife, route, whirls, onPick, onMove }
  */
+export function sailTo(id) {
+  return view?.container?.isConnected ? view.sailTo(id) : false;
+}
+
 export function mountWorldMap(container, data) {
   view ??= new SeaView();
+  view.autopilot = null;
   if (!mount(container, view, container.firstChild)) return false;
   view.attachInput(container.querySelector(".three-canvas"));
   view.setData(container, data);
