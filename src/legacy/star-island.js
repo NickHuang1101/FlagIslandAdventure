@@ -1,6 +1,6 @@
 "use strict";
 
-function playStarIsland(canvas, controls, status, win, chefOutfit = false) {
+export function playStarIsland(canvas, controls, status, win, chefOutfit = false) {
   const ctx = canvas.getContext("2d");
   const width = 640;
   const height = 340;

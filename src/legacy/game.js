@@ -1,5 +1,9 @@
 "use strict";
 
+import { playStarIsland } from "./star-island.js";
+import { mountWorldMap } from "../three/world-map.js";
+import { mountBattleStage } from "../three/battle-stage.js";
+
 const islands = {
   cloud: { name: "雲元素島", icon: "☁️", target: "☁️", decoy: "💨", area: 0 },
   wind: { name: "風元素島", icon: "🍃", target: "🍃", decoy: "🍂", area: 0 },
@@ -407,13 +411,13 @@ function renderMap() {
     + mapTitles[area] + '</h2><canvas class="chart" aria-hidden="true"></canvas></div>';
   const chart = game.firstElementChild;
   const canvas = chart.querySelector("canvas");
-  // Draw in a fixed coordinate system so landmarks stay attached to their touch targets.
-  canvas.width = 1000;
-  canvas.height = 520;
-  drawChart(canvas.getContext("2d"), area, visiblePins);
-  if (view === "map") addSeaLife(chart, area);
+  const pins3d = [];
   visiblePins.forEach(([id, label, icon, x, y]) => {
-    if (view === "home" && id !== "home") return;
+    if (view === "home" && id !== "home") {
+      // The hotel is the destination: show its 3D island, but no button yet.
+      pins3d.push({ id, x, y, status: "", gift: null, mission: false, face: "" });
+      return;
+    }
     const status = pinStatus(id);
     const node = button("", () => visit(id, x, y), {
       className: "pin " + status + (islands[id] ? " mission-pin" : ""),
@@ -423,14 +427,50 @@ function renderMap() {
     node.style.left = x + "%";
     node.style.top = y + "%";
     chart.append(node);
-    if (islandGifts[id]) chart.append(giftPin(id, x, y));
+    const gift = islandGifts[id] ? giftPin(id, x, y) : null;
+    if (gift) chart.append(gift);
+    pins3d.push({ id, x, y, status, gift, mission: Boolean(islands[id]), face: islands[id] ? (won() ? "😊" : "😟") : "" });
   });
+  const boatAt = area === 2 ? null : position || (area ? [52, 91] : [78, 89]);
+  const shown3d = mountWorldMap(chart, {
+    area,
+    pins: pins3d.map(pin => ({
+      ...pin,
+      gift: pin.gift ? parseFloat(getComputedStyle(pin.gift).getPropertyValue("--gift-offset")) || 59 : 0,
+    })),
+    boat: boatAt,
+    seaLife: view === "map" ? seaLife[area].map(([icon, x, y]) => [icon === "🐠" || icon === "🐟" ? "fish" : "boat", x, y]) : [],
+    route: area === 2 ? [] : chartRoutes[area],
+    whirls: area === 2 ? [] : chartWhirls[area],
+    onPick: id => {
+      const pin = visiblePins.find(([pinId]) => pinId === id);
+      if (pin && !(view === "home" && id !== "home")) visit(id, pin[3], pin[4]);
+    },
+  });
+  if (shown3d) {
+    chart.classList.add("three-map");
+    canvas.remove();
+    if (!area) {
+      const wings = document.createElement("span");
+      wings.className = "map-wings";
+      wings.setAttribute("aria-hidden", "true");
+      wings.textContent = won() ? "🪽💖🪽" : "🪽💔🪽";
+      chart.append(wings);
+    }
+    return;
+  }
+  // 2D fallback when WebGL is unavailable: the original hand-drawn chart.
+  // Draw in a fixed coordinate system so landmarks stay attached to their touch targets.
+  canvas.width = 1000;
+  canvas.height = 520;
+  drawChart(canvas.getContext("2d"), area, visiblePins);
+  if (view === "map") addSeaLife(chart, area);
   if (area === 2) return;
   const boat = document.createElement("span");
   boat.className = "current-boat";
   boat.textContent = "⛵";
   boat.setAttribute("aria-hidden", "true");
-  const [x, y] = position || (area ? [52, 91] : [78, 89]);
+  const [x, y] = boatAt;
   boat.style.left = x + "%";
   boat.style.top = y + "%";
   chart.append(boat);
@@ -570,6 +610,12 @@ function queenHintPanel() {
   return panel;
 }
 
+const chartRoutes = [
+  [[88, 87], [70, 91], [58, 86], [26, 80], [29, 56], [35, 44], [43, 42]],
+  [[52, 91], [56, 64], [39, 63], [44, 45], [47, 30]],
+];
+const chartWhirls = [[[57, 67], [92, 62]], [[49, 50], [68, 63], [19, 85]]];
+
 function drawChart(ctx, area, pins) {
   const dot = (x, y, rx, ry, color) => {
     ctx.fillStyle = color;
@@ -588,8 +634,7 @@ function drawChart(ctx, area, pins) {
     ctx.stroke();
   }
   if (area === 2) return;
-  const route = area ? [[52, 91], [56, 64], [39, 63], [44, 45], [47, 30]]
-    : [[88, 87], [70, 91], [58, 86], [26, 80], [29, 56], [35, 44], [43, 42]];
+  const route = chartRoutes[area];
   ctx.strokeStyle = "#fff3ad";
   ctx.lineWidth = 5;
   ctx.lineCap = "round";
@@ -598,7 +643,7 @@ function drawChart(ctx, area, pins) {
   route.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x * 10, y * 5.2));
   ctx.stroke();
   ctx.setLineDash([]);
-  for (const [x, y] of area ? [[49, 50], [68, 63], [19, 85]] : [[57, 67], [92, 62]]) {
+  for (const [x, y] of chartWhirls[area]) {
     for (let i = 0; i < 3; i++) {
       ctx.strokeStyle = i === 0 ? "#477ab6" : "#c0eff8";
       ctx.lineWidth = i === 0 ? 5 : 3;
@@ -1695,6 +1740,10 @@ function battleAction(dodge) {
   fight.warning = true;
   go("fight", "妖怪要反擊了！快點「閃開」。");
 }
+const foeEmoji = {
+  octopus: "🐙", "reef-mage": "🧙", whale: "🐋", "wave-mage": "🧙‍♂️", tree: "🌳",
+  bus: "🚌", robot: "🤖", fish: "🐟", "boss-monster": "👹",
+};
 function renderFight() {
   const [name, character, , setting, introduction] = foes[fight.foeIndex];
   const ship = fight.foeIndex < 4;
@@ -1702,8 +1751,6 @@ function renderFight() {
   const art = `<div class="cartoon-stage" aria-hidden="true">
     <div class="cartoon-landscape"></div>
     <div class="cartoon-floor"></div>
-    <svg class="cartoon-hero" viewBox="0 0 200 150"><use href="battle-characters.svg?v=23#${hero}"/></svg>
-    <svg class="cartoon-foe" viewBox="0 0 200 150"><use href="battle-characters.svg#${character}"/></svg>
     <span class="cartoon-spark">✦</span>
   </div>`;
   const description = fight.motion === "entrance" ? introduction : fight.boss
@@ -1712,6 +1759,12 @@ function renderFight() {
   const board = scene(name, art, description, [
     "battle", setting, ship ? "boat" : "", fight.motion, fight.warning ? "counterattack" : "",
   ].join(" "));
+  // The 3D models from blender/build_models.py replace the lost battle-characters.svg.
+  const stage = board.querySelector(".cartoon-stage");
+  if (!mountBattleStage(stage, { hero, foe: character, motion: fight.motion, enemy: fight.enemy, lost: fight.lost })) {
+    stage.insertAdjacentHTML("beforeend", '<span class="cartoon-hero cartoon-emoji">' + playerAvatar()
+      + '</span><span class="cartoon-foe cartoon-emoji">' + (foeEmoji[character] || "👾") + "</span>");
+  }
   const meters = document.createElement("div");
   meters.className = "badge" + (fight.warning ? " warning" : "");
   meters.textContent = "勇者 " + "❤️".repeat(fight.health) + "　妖怪 " + "⭐".repeat(fight.enemy);
