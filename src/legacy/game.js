@@ -4,6 +4,8 @@ import { playStarIsland } from "./star-island.js";
 import { mountWorldMap } from "../three/world-map.js";
 import { mountBattleStage } from "../three/battle-stage.js";
 import { mountRoom } from "../three/room.js";
+import { mountField } from "../three/field.js";
+import { mountStage } from "../three/stage-games.js";
 
 const islands = {
   cloud: { name: "雲元素島", icon: "☁️", target: "☁️", decoy: "💨", area: 0 },
@@ -1675,6 +1677,7 @@ function renderChallenge() {
       }, { className: challenge.showing && island.notes[challenge.progress] === index ? "music-highlight" : "" });
       actions.append(key);
     });
+    mountStage(board, { id: "music", buttons: [...actions.querySelectorAll("button")] });
   } else {
     const board = scene(title, island.icon, "找出三個 " + island.target + "。");
     const tiles = document.createElement("div");
@@ -2261,6 +2264,7 @@ function renderField() {
     if (view !== "challenge") return;
     if (challenge.progress >= 3) add("帶水果回去", finishChallenge);
   }
+  mountField(board.querySelector(".field"), id);
   const hints = {
     night: "已摘 " + challenge.found.size + " / 5",
     sweet: "已閃過 " + challenge.progress + " / 5 次",
@@ -2407,6 +2411,7 @@ function renderCourse() {
       scenery.insertAdjacentHTML("beforeend", foreground);
     }
     board.prepend(scenery);
+    if (mountStage(board, { id, chef: wearingChefOutfit(), route, progress, target })) scenery.remove();
   }
   const lane = document.createElement("div");
   lane.className = "badge";
