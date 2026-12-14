@@ -161,7 +161,7 @@ class FreeScene {
       this.camera.position.add(delta);
       this.controls.target.add(delta);
     }
-    this.hero.position.y = moving ? Math.abs(Math.sin(time * 13)) * 0.07 * (this.calm ? 0.3 : 1) : 0;
+    this.hero.position.y = this.lift ?? (moving ? Math.abs(Math.sin(time * 13)) * 0.07 * (this.calm ? 0.3 : 1) : 0);
     return moving;
   }
 
@@ -425,6 +425,238 @@ class MarketView extends FreeScene {
   }
 }
 
+// ------------------------------------------------------------------ 露營島
+
+class CampView extends FreeScene {
+  constructor() {
+    super({ sky: "#cdefff", bounds: 6.5 });
+  }
+
+  build() {
+    this.ground("#8fcf6a", 16);
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2;
+      const r = 8 + (i % 3) * 1.3;
+      const tree = this.model("furniture", i % 4 ? "small-tree" : "tree", 1.4 + (i % 3) * 0.25);
+      tree.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      this.root.add(tree);
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4;
+      const flower = this.model("furniture", i % 2 ? "flower" : "bush", 0.7);
+      flower.position.set(Math.cos(a) * (3 + (i % 4)), 0, Math.sin(a) * (3 + (i % 4)));
+      this.root.add(flower);
+    }
+    const act = () => this.data.activity.click();
+    this.backpack = this.model("furniture", "backpack", 1);
+    this.backpack.position.set(-1.6, 0, -1);
+    this.tent = this.model("games", "tent", 1.5);
+    this.tent.position.set(-1.6, 0, -1.2);
+    this.campfire = this.model("games", "campfire", 1.3);
+    this.campfire.position.set(0.8, 0, 0);
+    this.flame = this.model("games", "flame", 1.1);
+    this.flame.position.set(0.8, 0.05, 0);
+    this.fireLight = new THREE.PointLight("#ffb050", 0, 7);
+    this.fireLight.position.set(0.8, 1, 0);
+    this.bag = this.model("games", "sleepingbag", 1.3);
+    this.bag.position.set(0.3, 0.01, 1.5);
+    this.bag.rotation.y = Math.PI / 2;
+    for (const object of [this.backpack, this.tent, this.campfire, this.bag]) {
+      object.userData.onTap = act;
+      object.userData.reach = 1.4;
+      this.tappables.push(object);
+    }
+    this.root.add(this.backpack, this.tent, this.campfire, this.flame, this.fireLight, this.bag);
+    // night sky: moon and stars
+    this.night = new THREE.Group();
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 12), new THREE.MeshBasicMaterial({ color: "#fff3a8" }));
+    moon.position.set(-6, 9, -14);
+    this.night.add(moon);
+    const starMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+    for (let i = 0; i < 70; i++) {
+      const star = new THREE.Mesh(new THREE.SphereGeometry(0.06 + (i % 3) * 0.03, 6, 4), starMaterial);
+      const a = i * 2.39996;
+      star.position.set(Math.cos(a) * 22, 7 + (i % 9) * 1.4, Math.sin(a) * 22 - 4);
+      this.night.add(star);
+    }
+    this.root.add(this.night);
+    this.bubble = emojiSprite("🍢", 0.6);
+    this.root.add(this.bubble);
+    this.hero.position.set(1.5, 0, 2.5);
+    this.dayColor = new THREE.Color("#cdefff");
+    this.nightColor = new THREE.Color("#1d2b52");
+  }
+
+  tick(dt, time) {
+    const html = this.data.clearing.innerHTML;
+    const tent = html.includes("⛺");
+    const fire = html.includes("🔥");
+    const night = this.data.board.classList.contains("camp-night");
+    const camper = ["🍢", "😋", "💤"].find(icon => html.includes(icon)) ?? "";
+    const sleeping = html.includes("camp-sleeping-bag");
+    this.tent.visible = tent;
+    this.backpack.visible = !tent;
+    this.flame.visible = fire;
+    this.flame.scale.setScalar(1.1 + Math.sin(time * 12) * 0.08);
+    this.fireLight.intensity = fire ? 9 + Math.sin(time * 15) * 1.5 : 0;
+    this.bag.visible = sleeping;
+    this.night.visible = night;
+    const target = night ? this.nightColor : this.dayColor;
+    this.scene.background.lerp(target, Math.min(1, dt * 3));
+    this.scene.fog.color.copy(this.scene.background);
+    this.sun.intensity += ((night ? 0.35 : 2.3) - this.sun.intensity) * Math.min(1, dt * 3);
+    this.hemi ??= this.scene.children.find(node => node.isHemisphereLight);
+    if (this.hemi) this.hemi.intensity += ((night ? 0.45 : 1.6) - this.hemi.intensity) * Math.min(1, dt * 3);
+    if (sleeping) {
+      this.hero.position.set(this.bag.position.x, 0.18, this.bag.position.z);
+      this.hero.rotation.set(-Math.PI / 2, 0, 0);
+      this.hero.rotation.order = "YXZ";
+      this.hero.rotation.y = Math.PI / 2;
+      this.lift = 0.18;
+    } else if (this.lift !== undefined) {
+      this.lift = undefined;
+      this.hero.rotation.set(0, Math.PI, 0);
+      this.hero.position.set(this.bag.position.x + 1, 0, this.bag.position.z);
+    }
+    this.bubble.visible = Boolean(camper);
+    if (camper) {
+      const icon = camper;
+      if (this.bubbleIcon !== icon) {
+        this.root.remove(this.bubble);
+        this.bubble = emojiSprite(icon, 0.6);
+        this.root.add(this.bubble);
+        this.bubbleIcon = icon;
+      }
+      this.bubble.position.copy(this.hero.position).add(new THREE.Vector3(0, sleeping ? 0.9 : 1.55 + Math.sin(time * 3) * 0.05, 0));
+    }
+  }
+}
+
+// ------------------------------------------------------------------ 海洋任務島
+
+const CORAL_COLORS = { peach: "#ffab7a", violet: "#b58cff", rose: "#ff7fae" };
+
+class OceanView extends FreeScene {
+  constructor() {
+    super({ sky: "#2f8fd0", bounds: 7 });
+    this.scene.fog = new THREE.Fog("#2f8fd0", 6, 26);
+  }
+
+  build() {
+    this.ground("#f1dca6", 18);
+    const seaweed = [];
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.39996;
+      const r = 2.5 + (i % 7) * 1.1;
+      const weed = this.model("games", "seaweed", 1.2 + (i % 3) * 0.4);
+      weed.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      weed.userData.phase = i;
+      seaweed.push(weed);
+      this.root.add(weed);
+    }
+    this.seaweed = seaweed;
+    // three coral clumps with the litter hidden behind each one
+    this.litter = [];
+    this.data.corals.forEach((coral, index) => {
+      const x = (index - 1) * 3.6;
+      const clump = new THREE.Group();
+      for (const [dx, dz, s] of [[0, 0, 2.2], [-0.6, 0.3, 1.5], [0.7, 0.2, 1.7]]) {
+        const piece = ownMaterials(this.model("games", "coral", s));
+        piece.traverse(node => { if (node.isMesh) node.material.color.set(CORAL_COLORS[coral.color] ?? "#ff8a80"); });
+        piece.position.set(dx, 0, dz);
+        piece.rotation.y = dx * 2;
+        clump.add(piece);
+      }
+      clump.position.set(x, 0, -1);
+      this.root.add(clump);
+      const friend = coral.animal === "🐢" ? this.model("games", "turtle", 1.2) : this.model("characters", "fish", 0.45);
+      friend.position.set(x, 1.6, -0.2);
+      friend.userData.phase = index * 2;
+      this.root.add(friend);
+      (this.friends ??= []).push(friend);
+      coral.litter.forEach(([icon, label], item) => {
+        const holder = new THREE.Group();
+        const sprite = emojiSprite(icon, 0.7);
+        sprite.position.y = 0.35;
+        holder.add(sprite);
+        holder.position.set(x + (item - (coral.litter.length - 1) / 2) * 1.1, 0.1, -2.6);
+        holder.userData = { onTap: () => this.pick(index, label), reach: 1, label, coral: index };
+        this.root.add(holder);
+        this.tappables.push(holder);
+        this.litter.push(holder);
+      });
+    });
+    this.bubbles = [];
+    const bubbleMaterial = new THREE.MeshStandardMaterial({ color: "#e6fbff", transparent: true, opacity: 0.6, roughness: 0.1 });
+    for (let i = 0; i < 30; i++) {
+      const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.05 + (i % 3) * 0.03, 8, 6), bubbleMaterial);
+      bubble.position.set(Math.sin(i * 7) * 8, (i * 0.37) % 6, Math.cos(i * 5) * 6);
+      this.bubbles.push(bubble);
+      this.root.add(bubble);
+    }
+    const light = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: "#9fe3ff", transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+    light.rotation.x = Math.PI / 2;
+    light.position.y = 7;
+    this.root.add(light);
+    this.hero.position.set(0, 0, 3.5);
+    this.hero.rotation.y = Math.PI;
+    this.mask = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.03, 8, 16), new THREE.MeshStandardMaterial({ color: "#ffd23f" }));
+    this.picked = new Set();
+    this.diving = false;
+  }
+
+  /** Swim behind coral `index` in the game, then pick up `label`. */
+  pick(index, label) {
+    if (this.picked.has(label) || this.data.reef.hidden) return;
+    const reef = this.data.reef;
+    const find = () => [...reef.querySelectorAll("button")].find(button => button.textContent.includes(label));
+    if (!find()) {
+      const color = this.data.corals[index].color;
+      reef.querySelector(":scope > .ocean-reef-return")?.click();
+      reef.querySelector(".ocean-coral-" + color)?.click();
+    }
+    const loot = find();
+    if (loot && !loot.disabled) loot.click();
+    this.picked.add(label);
+  }
+
+  tick(dt, time) {
+    const diving = !this.data.reef.hidden && this.data.dive.hidden;
+    if (diving && !this.diving) this.picked.clear();
+    this.diving = diving;
+    for (const button of this.data.reef.querySelectorAll("button")) {
+      if (button.textContent.startsWith("✓ ")) this.picked.add(button.textContent.slice(2).trim());
+    }
+    const swim = Math.sin(time * 2) * 0.12;
+    this.lift = (diving ? 1.0 : 4.5) + swim;
+    this.hero.rotation.x = diving ? 0.35 : 0;
+    for (const holder of this.litter) {
+      const gone = this.picked.has(holder.userData.label);
+      holder.visible = !gone;
+      holder.position.y = 0.1 + Math.sin(time * 1.5 + holder.userData.coral) * 0.08;
+    }
+    for (const weed of this.seaweed) weed.rotation.z = Math.sin(time * 1.3 + weed.userData.phase) * 0.12;
+    for (const friend of this.friends) {
+      const t = time * 0.6 + friend.userData.phase;
+      friend.position.x = (friend.userData.homeX ??= friend.position.x) + Math.sin(t) * 1.2;
+      friend.position.y = 1.6 + Math.sin(t * 2) * 0.2;
+      friend.rotation.y = Math.cos(t) > 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
+    for (const bubble of this.bubbles) {
+      bubble.position.y += dt * 0.6;
+      if (bubble.position.y > 7) bubble.position.y = 0;
+    }
+    // swimming into a piece of litter picks it up
+    if (diving) {
+      for (const holder of this.litter) {
+        if (holder.visible && this.hero.position.clone().setY(0).distanceTo(holder.position.clone().setY(0)) < 0.7) {
+          this.pick(holder.userData.coral, holder.userData.label);
+        }
+      }
+    }
+  }
+}
+
 // ------------------------------------------------------------------ mounting
 
 const views = {};
@@ -446,6 +678,34 @@ export function mountButterflies(meadow, data) {
   }
   views.butterfly.attachInput(meadow.querySelector(".three-canvas"));
   views.butterfly.attach(meadow, { ...data, buttons: [...meadow.querySelectorAll(":scope > button")] });
+  return true;
+}
+
+/** 露營島: a 3D forest clearing replacing the emoji clearing. */
+export function mountCamp(clearing, data) {
+  views.camp ??= new CampView();
+  const holder = stage(clearing, "game-stage camp-stage");
+  if (!mount(holder, views.camp)) {
+    holder.remove();
+    return false;
+  }
+  clearing.classList.add("three-hidden");
+  views.camp.attachInput(holder.querySelector(".three-canvas"));
+  views.camp.attach(holder, { ...data, clearing });
+  return true;
+}
+
+/** 海洋任務島: a 3D reef; the game's reef buttons stay for keyboards. */
+export function mountOcean(reef, data) {
+  views.ocean ??= new OceanView();
+  const holder = stage(reef, "game-stage ocean-stage");
+  if (!mount(holder, views.ocean)) {
+    holder.remove();
+    return false;
+  }
+  reef.classList.add("three-reef");
+  views.ocean.attachInput(holder.querySelector(".three-canvas"));
+  views.ocean.attach(holder, { ...data, reef });
   return true;
 }
 

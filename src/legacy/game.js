@@ -5,7 +5,7 @@ import { mountWorldMap } from "../three/world-map.js";
 import { mountBattleStage } from "../three/battle-stage.js";
 import { mountRoom } from "../three/room.js";
 import { mountField } from "../three/field.js";
-import { mountButterflies, mountMarket } from "../three/play-scenes.js";
+import { mountButterflies, mountCamp, mountMarket, mountOcean } from "../three/play-scenes.js";
 import { mountStage } from "../three/stage-games.js";
 
 const islands = {
@@ -907,6 +907,7 @@ function renderCampIsland() {
   actions.append(activity);
   back();
   updateCamp();
+  mountCamp(clearing, { chef: wearingChefOutfit(), activity, board });
 
   function updateCamp() {
     const sleeping = step === campSteps.length - 1;
@@ -944,6 +945,7 @@ function renderOceanIsland() {
   const collected = new Set();
   const dive = button("🤿 下水探索", startDive);
   actions.append(dive);
+  if (mountOcean(reef, { chef: wearingChefOutfit(), corals: oceanCorals, dive })) board.classList.add("three-stage");
   back();
   say("準備好就點「下水探索」。");
 
