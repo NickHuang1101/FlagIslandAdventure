@@ -6,7 +6,7 @@
 // the touch pad into clicks on the right cell button.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { addLights, disposeTree, emojiSprite, mount, reducedMotion } from "./engine.js";
+import { addLights, disposeTree, emojiSprite, groundTexture, mount, reducedMotion } from "./engine.js";
 import { instance, loadCharacters, loadLibrary } from "./models.js";
 import { createPad, KEYS, touchOnly } from "./controls.js";
 
@@ -46,14 +46,14 @@ const SHAPES = {
   },
 };
 const BOARDS = {
-  night: { tiles: ["#3f7a5a", "#376e51"], sky: "#1d2b52", ground: "#2c5a43", dark: true },
-  sweet: { tiles: ["#ffd1e6", "#ffbcd9"], sky: "#ffe6f2", ground: "#f7a8cc" },
-  fruit: { tiles: ["#a6dd82", "#97d274"], sky: "#d9f5c4", ground: "#7cbf5e" },
-  water: { tiles: ["#4fb8f0", "#46a9e0"], sky: "#c9f1ff", ground: "#3a86d4", water: true },
-  flower: { tiles: ["#c8a46a", "#bb9660"], sky: "#e9f7d8", ground: "#8fcf6a" },
-  cabin: { tiles: ["#c58a52", "#b77d48"], sky: "#bfe9ff", ground: "#3a9ad9", water: true, deck: true },
-  treasure: { tiles: ["#8fd16a", "#82c45e"], sky: "#d4f3ff", ground: "#7cc957", under: ["#8a6040", "#7d5638"] },
-  dig: { tiles: ["#e8c27e", "#dfb672"], sky: "#c9efff", ground: "#f3d9a0", beach: true },
+  night: { kind: "grass", tiles: ["#3f7a5a", "#376e51"], sky: "#1d2b52", ground: "#2c5a43", dark: true },
+  sweet: { kind: "sand", tiles: ["#ffd1e6", "#ffbcd9"], sky: "#ffe6f2", ground: "#f7a8cc" },
+  fruit: { kind: "grass", tiles: ["#a6dd82", "#97d274"], sky: "#d9f5c4", ground: "#7cbf5e" },
+  water: { kind: "water", tiles: ["#4fb8f0", "#46a9e0"], sky: "#c9f1ff", ground: "#3a86d4", water: true },
+  flower: { kind: "dirt", tiles: ["#c8a46a", "#bb9660"], sky: "#e9f7d8", ground: "#8fcf6a" },
+  cabin: { kind: "wood", tiles: ["#c58a52", "#b77d48"], sky: "#bfe9ff", ground: "#3a9ad9", water: true, deck: true },
+  treasure: { kind: "grass", tiles: ["#8fd16a", "#82c45e"], sky: "#d4f3ff", ground: "#7cc957", under: ["#8a6040", "#7d5638"] },
+  dig: { kind: "sand", tiles: ["#e8c27e", "#dfb672"], sky: "#c9efff", ground: "#f3d9a0", beach: true },
 };
 const tileGeometry = new THREE.BoxGeometry(0.98, 0.14, 0.98);
 const raycaster = new THREE.Raycaster();
@@ -88,8 +88,21 @@ class FieldView {
     const help = document.createElement("p");
     help.className = "sail-help";
     help.setAttribute("aria-hidden", "true");
-    help.textContent = touchOnly() ? "點格子或按方向鍵移動・一指拖曳轉視角" : "點格子或方向鍵移動・拖曳轉視角・滾輪縮放";
+    help.textContent = touchOnly() ? "推搖桿走路・點地面走過去・一指拖曳轉視角" : "方向鍵走路・點地面走過去・拖曳轉視角";
     field.append(createPad(this.input, "移動方向"), help);
+    // Boards without a walker (挖寶大島): walk anywhere, then press to use that spot.
+    this.usePrompt = null;
+    if (options.marker === null) {
+      this.usePrompt = document.createElement("button");
+      this.usePrompt.type = "button";
+      this.usePrompt.className = "dock-prompt";
+      this.usePrompt.textContent = options.useLabel ?? "👆 用這一格";
+      this.usePrompt.hidden = true;
+      this.usePrompt.addEventListener("click", () => {
+        if (this.hero) this.cellsEl[this.cellOf(this.hero.position)]?.click();
+      });
+      field.append(this.usePrompt);
+    }
     this.cellsEl.forEach((cell, index) => cell.addEventListener("click", () => {
       if (!this.marker) this.lastCell = index;
     }));
@@ -185,13 +198,32 @@ class FieldView {
       this.root.remove(this.tiles);
     }
     const style = this.style;
-    const materials = style.tiles.map(color => new THREE.MeshStandardMaterial({ color, roughness: style.water && !style.deck ? 0.3 : 0.9 }));
-    const under = style.under?.map(color => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+    // The cells stay as invisible tap targets; what you see is one natural ground.
+    const hidden = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     this.tiles = new THREE.Group();
+    const levels = new Map();
+    for (let row = 0; row < this.rows; row++) {
+      const y = this.rowY[row] ?? 0;
+      if (!levels.has(y)) levels.set(y, []);
+      levels.get(y).push(row);
+    }
+    for (const [y, rows] of levels) {
+      const under = style.under && y < 0;
+      const color = under ? style.under[0] : style.tiles[0];
+      const depth = rows.length;
+      const pad = style.deck || style.under ? 0.1 : 0.9;
+      const plane = new THREE.Mesh(
+        new THREE.BoxGeometry(this.columns + pad * 2, 0.14, depth + pad * 2),
+        new THREE.MeshStandardMaterial({ map: groundTexture(color, under ? "dirt" : style.kind, Math.max(this.columns, depth) / 2.5),
+          roughness: style.kind === "water" ? 0.35 : 0.95 }),
+      );
+      plane.position.set(0, y - 0.07, rows[0] + depth / 2 - this.rows / 2);
+      plane.receiveShadow = true;
+      plane.userData.ownGeometry = plane.userData.ownMaterial = true;
+      this.tiles.add(plane);
+    }
     this.cellsEl.forEach((button, index) => {
-      const row = Math.floor(index / this.columns);
-      const set = under && row > 0 ? under : materials;
-      const tile = new THREE.Mesh(tileGeometry, set[(index % this.columns + row) % 2]);
+      const tile = new THREE.Mesh(tileGeometry, hidden);
       tile.position.copy(this.center(index)).add(new THREE.Vector3(0, -0.07, 0));
       tile.receiveShadow = true;
       tile.userData.cell = index;
@@ -207,7 +239,11 @@ class FieldView {
         object.add(sprite);
       }
       if (object) {
-        object.position.copy(this.center(index));
+        // a little natural scatter so things do not line up like a board
+        const jitter = typeof spec === "string" && spec !== "mound" ? 0 : 0.22;
+        object.position.copy(this.center(index)).add(new THREE.Vector3(
+          Math.sin(index * 12.9898) * jitter, 0, Math.cos(index * 78.233) * jitter));
+        object.rotation.y = index * 1.7;
         object.userData.cell = index;
         object.userData.phase = index;
         object.userData.still = typeof spec === "string";
@@ -304,6 +340,80 @@ class FieldView {
     this.controls.update();
   }
 
+  cellOf(position) {
+    const col = THREE.MathUtils.clamp(Math.floor(position.x + this.columns / 2), 0, this.columns - 1);
+    const row = THREE.MathUtils.clamp(Math.floor(position.z + this.rows / 2), 0, this.rows - 1);
+    return row * this.columns + col;
+  }
+
+  face(delta, dt) {
+    const heading = Math.atan2(delta.x, delta.z);
+    const diff = Math.atan2(Math.sin(heading - this.hero.rotation.y), Math.cos(heading - this.hero.rotation.y));
+    this.hero.rotation.y += diff * Math.min(1, dt * 12);
+  }
+
+  /**
+   * Joystick / keys walk the hero freely. Crossing into another cell asks the
+   * game (clicks that cell); if the game says no, the hero is nudged back.
+   */
+  freeWalk(dt) {
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    forward.y = 0;
+    forward.normalize();
+    const right = new THREE.Vector3(-forward.z, 0, forward.x);
+    const want = direction => Boolean(this.input[direction] || this.keys?.[direction]);
+    const move = new THREE.Vector3()
+      .addScaledVector(forward, Number(want("up")) - Number(want("down")))
+      .addScaledVector(right, Number(want("right")) - Number(want("left")));
+    const home = this.marker ? this.cellOf(this.markerPosition()) : this.cellOf(this.hero.position);
+    const now = performance.now();
+    if (this.pending && now - this.pending.at > 450) {
+      // the game did not move us there: step back into our own cell
+      if (this.marker && this.cellOf(this.markerPosition()) !== this.pending.cell) this.bounce = home;
+      this.pending = null;
+    }
+    if (this.bounce != null) {
+      const center = this.center(this.bounce);
+      const back = center.clone().sub(this.hero.position).setY(0);
+      if (back.length() < 0.35) this.bounce = null;
+      else this.hero.position.addScaledVector(back.normalize(), dt * 4);
+    }
+    if (!move.lengthSq()) return false;
+    move.normalize().multiplyScalar(dt * (this.id === "water" ? 2.4 : 2.8));
+    const next = this.hero.position.clone().add(move);
+    next.x = THREE.MathUtils.clamp(next.x, -this.columns / 2 + 0.15, this.columns / 2 - 0.15);
+    next.z = THREE.MathUtils.clamp(next.z, -this.rows / 2 + 0.15, this.rows / 2 - 0.15);
+    const from = this.cellOf(this.hero.position);
+    let cell = this.cellOf(next);
+    // Rows at a different height (尋寶島) are only reached by the game's own jump.
+    const rowOf = index => Math.floor(index / this.columns);
+    if ((this.rowY[rowOf(cell)] ?? 0) !== (this.rowY[rowOf(from)] ?? 0)) {
+      next.z = this.hero.position.z;
+      cell = this.cellOf(next);
+    }
+    if (cell !== from && this.marker) {
+      // diagonal moves go one neighbour at a time, like the board expects
+      const dc = (cell % this.columns) - (from % this.columns);
+      const dr = rowOf(cell) - rowOf(from);
+      if (dc && dr) {
+        cell = from + Math.sign(dc);
+        next.z = this.hero.position.z;
+      }
+      if (cell !== home && !this.pending) {
+        this.pending = { cell, at: performance.now() };
+        this.cellsEl[cell]?.click();
+      } else if (this.pending && cell !== this.pending.cell && cell !== home) {
+        return true; // wait for the game's answer before going further
+      }
+    }
+    this.hero.position.x = next.x;
+    this.hero.position.z = next.z;
+    this.face(move, dt);
+    if (!this.marker) this.lastCell = null;
+    return true;
+  }
+
   /** Arrow / pad press -> click the neighbouring cell in that screen direction. */
   step(direction) {
     if (!this.hero) return;
@@ -326,7 +436,8 @@ class FieldView {
     const direction = KEYS[event.code];
     if (!direction || event.target.closest?.("input, textarea")) return;
     event.preventDefault();
-    if (down && !event.repeat) this.step(direction);
+    this.keys ??= {};
+    this.keys[direction] = down;
   }
 
   tap(event) {
@@ -348,19 +459,25 @@ class FieldView {
   update(dt, time) {
     if (!this.hero || !this.controls) return;
     const calm = this.calm ? 0.3 : 1;
-    for (const direction of Object.keys(this.input)) {
-      if (this.input[direction] && !this.held[direction]) this.step(direction);
-      this.held[direction] = this.input[direction];
-    }
     if (this.signature() !== this.shown) this.buildTiles();
+    if (this.usePrompt) {
+      const under = this.cellsEl[this.cellOf(this.hero.position)];
+      this.usePrompt.hidden = !under || under.getAttribute("aria-disabled") === "true";
+    }
     const target = this.markerPosition();
-    const delta = target.clone().sub(this.hero.position).setY(0);
-    const moving = delta.length() > 0.02;
-    if (moving) {
-      this.hero.position.addScaledVector(delta, Math.min(1, dt * 9));
-      const heading = Math.atan2(delta.x, delta.z);
-      const diff = Math.atan2(Math.sin(heading - this.hero.rotation.y), Math.cos(heading - this.hero.rotation.y));
-      this.hero.rotation.y += diff * Math.min(1, dt * 12);
+    const walk = this.freeWalk(dt);
+    let moving = walk;
+    if (!walk) {
+      // nobody is pushing the stick: the game (tap / click) decides where to go
+      const here = this.cellOf(this.hero.position);
+      const goal = this.marker || this.lastCell != null ? target : this.hero.position;
+      const delta = goal.clone().sub(this.hero.position).setY(0);
+      const sameCell = here === this.cellOf(goal);
+      moving = !sameCell && delta.length() > 0.02;
+      if (moving) {
+        this.hero.position.addScaledVector(delta, Math.min(1, dt * 7));
+        this.face(delta, dt);
+      }
     }
     const action = this.marker?.getAttribute("data-action");
     this.baseY ??= target.y;

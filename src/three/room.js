@@ -9,7 +9,7 @@
 // game to walk to that piece of furniture.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { addLights, disposeTree, emojiSprite, mount, reducedMotion } from "./engine.js";
+import { addLights, disposeTree, emojiSprite, groundTexture, mount, reducedMotion } from "./engine.js";
 import { instance, loadCharacters, loadLibrary, ownMaterials } from "./models.js";
 import { createPad, KEYS, touchOnly } from "./controls.js";
 
@@ -60,9 +60,54 @@ export function villagerColors(emoji) {
   return name?.startsWith("villager:") ? name.split(":").slice(1) : null;
 }
 
+/** A white rounded speech bubble with wrapped text, as a camera-facing sprite. */
+function speechBubble(text) {
+  const font = "bold 34px 'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif";
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.font = font;
+  const maxWidth = 420;
+  const lines = [];
+  let line = "";
+  for (const char of text) {
+    if (ctx.measureText(line + char).width > maxWidth && line) {
+      lines.push(line);
+      line = "";
+    }
+    line += char;
+  }
+  if (line) lines.push(line);
+  const width = Math.ceil(Math.max(...lines.map(l => ctx.measureText(l).width))) + 48;
+  const height = lines.length * 44 + 52;
+  canvas.width = width;
+  canvas.height = height;
+  ctx.font = font;
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = "#164b62";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.roundRect(4, 4, width - 8, height - 30, 22);
+  ctx.moveTo(width / 2 - 14, height - 27);
+  ctx.lineTo(width / 2, height - 4);
+  ctx.lineTo(width / 2 + 14, height - 27);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillRect(width / 2 - 12, height - 32, 24, 8);
+  ctx.fillStyle = "#123449";
+  ctx.textBaseline = "top";
+  lines.forEach((l, i) => ctx.fillText(l, 24, 18 + i * 44));
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  sprite.renderOrder = 10;
+  sprite.center.set(0.5, 0);
+  sprite.userData.width = width / 190;
+  sprite.userData.height = height / 190;
+  return sprite;
+}
+
 const WALK_SPEED = 3.2;
 const HERO_RADIUS = 0.28;
-const tileGeometry = new THREE.BoxGeometry(1, 0.12, 1);
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 
@@ -140,15 +185,19 @@ class RoomView {
     this.scene.background = new THREE.Color(sky);
     this.scene.fog = new THREE.Fog(sky, 18, 40);
     this.sun.intensity = dark ? 1.0 : 2.2;
-    const materials = tiles.map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
+    // One continuous floor (no checkerboard): wood or stone indoors, grass outdoors.
     const floorGroup = new THREE.Group();
-    for (let i = 0; i < this.columns * this.rows; i++) {
-      const tile = new THREE.Mesh(tileGeometry, materials[(i % this.columns + Math.floor(i / this.columns)) % 2]);
-      tile.position.copy(this.cellCenter(i)).setY(-0.06);
-      tile.receiveShadow = true;
-      tile.userData.cell = i;
-      floorGroup.add(tile);
-    }
+    const kind = outdoor ? "grass" : dark ? "stone" : "wood";
+    const span = outdoor ? 80 : 0;
+    const floorMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(this.columns + span, this.rows + span),
+      new THREE.MeshStandardMaterial({ map: groundTexture(tiles[0], kind, outdoor ? 20 : Math.max(this.columns, this.rows) / 2.5), roughness: 0.9 }),
+    );
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.receiveShadow = true;
+    floorMesh.userData.floor = true;
+    floorMesh.userData.ownGeometry = floorMesh.userData.ownMaterial = true;
+    floorGroup.add(floorMesh);
     this.floorGroup = floorGroup;
     this.root.add(floorGroup);
     const width = this.columns;
@@ -173,11 +222,18 @@ class RoomView {
       this.root.add(front);
     }
     if (outdoor) {
-      const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 32), new THREE.MeshStandardMaterial({ color: "#7cbf5e", roughness: 1 }));
-      ground.rotation.x = -Math.PI / 2;
-      ground.position.y = -0.13;
-      ground.receiveShadow = true;
-      this.root.add(ground);
+      // little grass tufts and flowers scattered everywhere, ignoring the grid
+      for (let i = 0; i < 46; i++) {
+        const angle = i * 2.39996;
+        const radius = 1 + Math.sqrt(i / 46) * (Math.max(width, depth) * 0.75 + 3);
+        const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+        if (Math.abs(x) < width / 2 && Math.abs(z) < depth / 2 && i % 3) continue;
+        const tuft = this.furniture(i % 4 ? "bush" : i % 8 ? "flower" : "tulip");
+        tuft.scale.setScalar(0.45 + (i % 3) * 0.12);
+        tuft.position.set(x, 0, z);
+        tuft.rotation.y = angle;
+        this.root.add(tuft);
+      }
       for (let i = 0; i < 14; i++) {
         const angle = (i / 14) * Math.PI * 2;
         const tree = this.furniture(i % 3 ? "tree" : "small-tree");
@@ -317,7 +373,12 @@ class RoomView {
     const objects = [this.floorGroup, ...this.cells.map(cell => cell.object).filter(Boolean)];
     for (const hit of raycaster.intersectObjects(objects, true)) {
       let node = hit.object;
-      if (node.userData.cell !== undefined) return this.api.walkTo(node.userData.cell);
+      if (node.userData.floor) {
+        // tapping past the edge walks to the nearest spot inside
+        const col = THREE.MathUtils.clamp(Math.floor(hit.point.x + this.columns / 2), 0, this.columns - 1);
+        const row = THREE.MathUtils.clamp(Math.floor(hit.point.z + this.rows / 2), 0, this.rows - 1);
+        return this.api.walkTo(row * this.columns + col);
+      }
       while (node && !this.cells.some(cell => cell.object === node)) node = node.parent;
       if (node) return this.api.walkTo(this.cells.findIndex(cell => cell.object === node));
     }
@@ -412,6 +473,42 @@ class RoomView {
       if (object.userData.villager) object.position.y = Math.abs(Math.sin(time * 1.5 + phase)) * 0.03 * calm;
       const working = cell.key?.includes("bakery-working") || cell.key?.includes("ore-struck");
       object.rotation.z = working ? Math.sin(time * 30) * 0.05 : 0;
+    }
+    this.updateSpeech(time);
+  }
+
+  /** A person's chat line pops up as a speech bubble over their head. */
+  updateSpeech(time) {
+    this.plots.forEach((plot, index) => {
+      const cell = this.cells[index];
+      const at = plot.dataset.speechAt;
+      if (!at || at === cell.speechAt || !cell.object) return;
+      cell.speechAt = at;
+      if (cell.speech) this.root.remove(cell.speech);
+      cell.speech = speechBubble(plot.dataset.speech);
+      cell.speech.userData.born = time;
+      this.root.add(cell.speech);
+    });
+    for (const cell of this.cells) {
+      const bubble = cell.speech;
+      if (!bubble || !cell.object) continue;
+      const age = time - bubble.userData.born;
+      const pop = Math.min(1, age * 6);
+      bubble.position.copy(cell.object.position).setY(1.75 + pop * 0.1);
+      bubble.scale.set(bubble.userData.width * pop, bubble.userData.height * pop, 1);
+      bubble.material.opacity = Math.max(0, Math.min(1, 6 - age));
+      // the speaker turns to the hero and hops while talking
+      if (cell.object.userData.villager && age < 1.2) {
+        const to = this.hero.position.clone().sub(cell.object.position);
+        cell.object.rotation.y = Math.atan2(to.x, to.z);
+        cell.object.position.y = Math.abs(Math.sin(age * 9)) * 0.12;
+      }
+      if (age > 6) {
+        this.root.remove(bubble);
+        bubble.material.map.dispose();
+        bubble.material.dispose();
+        cell.speech = null;
+      }
     }
   }
 

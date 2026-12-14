@@ -70,7 +70,7 @@ export function mount(container, view, before = container.firstChild) {
     if (!r.domElement.isConnected) return stopLoop();
     timer.update(timestamp);
     const dt = Math.min(timer.getDelta(), 0.1);
-    view.update(dt, timer.getElapsed());
+    try { view.update(dt, timer.getElapsed()); } catch (error) { console.error("3D update failed", error); }
     r.render(view.scene, view.camera);
   });
   return true;
@@ -132,4 +132,73 @@ function showNoWebGLNotice() {
   notice.innerHTML = "⚠️ 這個瀏覽器沒有開啟 3D（WebGL），所以先顯示 2D 版。<br>"
     + "Chrome／Edge：設定 → 系統 → 開啟「使用圖形加速」（硬體加速），重新啟動瀏覽器後就會看到 3D。";
   document.querySelector("main")?.prepend(notice);
+}
+
+const groundTextures = new Map();
+/**
+ * A soft, seamless ground texture so floors read as one natural surface
+ * instead of a checkerboard. kind: "grass" | "wood" | "sand" | "stone" | "dirt" | "water".
+ */
+export function groundTexture(color, kind = "grass", repeat = 4) {
+  const key = color + kind + repeat;
+  if (groundTextures.has(key)) return groundTextures.get(key);
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const base = new THREE.Color(color);
+  const shade = amount => "#" + base.clone().offsetHSL(0, 0, amount).getHexString();
+  ctx.fillStyle = shade(0);
+  ctx.fillRect(0, 0, size, size);
+  let seed = 7;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // draw a shape at x,y and its wrapped copies so the texture tiles seamlessly
+  const wrap = (x, y, draw) => {
+    for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) draw(x + dx, y + dy);
+  };
+  if (kind === "wood") {
+    for (let y = 0; y < size; y += 32) {
+      ctx.fillStyle = shade(random() * 0.06 - 0.03);
+      ctx.fillRect(0, y, size, 30);
+      ctx.fillStyle = shade(-0.08);
+      ctx.fillRect(0, y + 30, size, 2);
+      const joint = Math.floor(random() * size);
+      ctx.fillRect(joint, y, 2, 30);
+    }
+  } else if (kind === "stone") {
+    for (let i = 0; i < 26; i++) {
+      const x = random() * size, y = random() * size, r = 14 + random() * 18;
+      ctx.fillStyle = shade(random() * 0.08 - 0.04);
+      wrap(x, y, (px, py) => { ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.8, random(), 0, Math.PI * 2); ctx.fill(); });
+    }
+  } else if (kind === "water") {
+    ctx.strokeStyle = shade(0.12);
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 24; i++) {
+      const x = random() * size, y = random() * size;
+      wrap(x, y, (px, py) => { ctx.beginPath(); ctx.arc(px, py, 10, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); });
+    }
+  } else {
+    // grass / sand / dirt: soft blotches and tiny specks
+    for (let i = 0; i < 40; i++) {
+      const x = random() * size, y = random() * size, r = 18 + random() * 30;
+      ctx.fillStyle = shade(random() * 0.07 - 0.035);
+      ctx.globalAlpha = 0.55;
+      wrap(x, y, (px, py) => { ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill(); });
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 260; i++) {
+      const x = random() * size, y = random() * size;
+      ctx.fillStyle = shade(kind === "grass" ? (random() < 0.5 ? -0.12 : 0.1) : random() * 0.16 - 0.08);
+      if (kind === "grass") ctx.fillRect(x, y, 2, 6);
+      else ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeat, repeat);
+  texture.anisotropy = 4;
+  groundTextures.set(key, texture);
+  return texture;
 }

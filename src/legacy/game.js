@@ -1158,7 +1158,7 @@ function renderDigIsland() {
     tiles.append(tile);
   }
   updateCollection();
-  if (mountField(tiles, "dig", { marker: null, columns: 8, rows: digTiles / 8, avatar: playerAvatar() })) board.classList.add("three-stage");
+  if (mountField(tiles, "dig", { marker: null, columns: 8, rows: digTiles / 8, avatar: playerAvatar(), useLabel: "⛏️ 挖這裡" })) board.classList.add("three-stage");
 
   function reveal(tile, slot) {
     const [icon, label] = buried.get(slot) || ["·", "沙子"];
@@ -2093,6 +2093,96 @@ function renderTownHouse() {
   add("🚪 出門", leave);
 }
 
+// ------------------------------------------------------------------ NPC chat
+// Every time you talk to someone they say the next line, so a chat feels alive.
+// A line can be a function of the game state (flags, coins, time of day).
+const flagsLeft = () => flagIslands.length - flagProgress();
+const timeOfDay = () => {
+  const hour = new Date().getHours();
+  return hour < 11 ? "早安" : hour < 17 ? "午安" : "晚安";
+};
+const npcLines = {
+  "小花": [
+    "我在找黃色的小花，你有看到嗎？",
+    "噓～蝴蝶停在我的肩膀上了，不要吵醒牠喔！",
+    () => "你已經拿到 " + flagProgress() + " 面旗子了？哇，好厲害！",
+    "我把小花編成花圈，等你回來送給你！",
+    "如果你看到彩虹，記得幫我許一個願喔。",
+  ],
+  "阿風": [
+    "有風的時候，最適合放風箏了！",
+    "咻～我的風箏剛剛飛得比樹還高！",
+    "聽說風島的風會唱歌，你聽過嗎？",
+    () => "還有 " + flagsLeft() + " 座旗子島等你去，衝呀！",
+    "下次我們來比賽誰的風箏飛得遠！",
+  ],
+  "園丁阿芽": [
+    "我們一起把家門外的草地照顧得漂漂亮亮。",
+    "小種子要喝水、曬太陽，還要聽好聽的歌才長得大喔。",
+    "你看！今天又冒出三朵新的小花。",
+    "蚯蚓是我的好幫手，牠們會把土翻得鬆鬆軟軟。",
+  ],
+  "蘭奶奶": [
+    () => timeOfDay() + "呀，小勇者！要去旅行嗎？記得回家跟我們說說看。",
+    "奶奶年輕的時候，也坐船去過時鐘飯店喔！",
+    "出門前有沒有吃飽？肚子餓就沒力氣冒險囉。",
+    () => state.coins >= 100 ? "你存了好多錢呀，真會理財！" : "錢要慢慢存，像小螞蟻搬東西一樣。",
+    "累了就回家休息，奶奶幫你留了一塊蛋糕。",
+  ],
+  "小宇": [
+    "你想跟我們一起在草地上玩嗎？",
+    "我們來玩一二三木頭人！一、二、三……你動了！",
+    "我剛剛在樹下發現一隻好大的獨角仙！",
+    "等你打敗大妖怪，我要第一個幫你拍手！",
+    "猜猜看我口袋裡有什麼？是一顆亮晶晶的彈珠！",
+  ],
+  "阿禾": [
+    "往那邊走就到港口了。船會帶你去時鐘飯店。",
+    "開船的時候要抓好喔，海浪會讓船搖來搖去。",
+    "我今天抓到一條會打噴嚏的魚，哈啾！",
+    () => state.departed ? "海上好玩嗎？下次帶我去看看鯨魚！" : "第一次出海會緊張嗎？別怕，我會在港口等你回來。",
+  ],
+  "店主": [
+    "歡迎來逛逛，點貨架就能看價錢。",
+    "這頂帽子是今天剛到的新貨喔！",
+    "存夠錢再來，我幫你把喜歡的東西留著。",
+    "小聲告訴你：櫃台旁邊的東西最受歡迎！",
+  ],
+  "店員": [
+    "歡迎來到時鐘飯店！想挖金子，就去飯店旁的金礦喔。",
+    "大時鐘每到整點就會噹噹響，好像在唱歌。",
+    "我們的房間可以看到海，晚上還看得到星星！",
+    () => "你現在有 " + state.coins + " 塊，可以去商店逛逛喔。",
+  ],
+};
+// People on the gift islands share these, mixed with their own island's lines.
+const islandChat = [
+  "歡迎來我們島上的草地玩！",
+  "你是從哪座島坐船來的呀？",
+  "今天的海風好舒服，對不對？",
+  () => "加油！你已經完成 " + flagProgress() + " / " + flagIslands.length + " 座旗子島了！",
+  "要不要坐下來休息一下？草地軟綿綿的。",
+  "我們島上的人都好喜歡你喔！",
+];
+const chatTurns = new Map();
+
+/** The next thing `name` says. Falls back to `first` when there are no extra lines. */
+function npcSay(name, first) {
+  const pool = npcLines[name] ?? (first ? [first, ...islandChat.slice(1)] : islandChat);
+  const turn = chatTurns.get(name) ?? 0;
+  chatTurns.set(name, turn + 1);
+  const line = pool[turn % pool.length];
+  return typeof line === "function" ? line() : line;
+}
+
+/** "名字說「…」" lines from a room's furniture table become lively chats. */
+function chatFor(item) {
+  const match = item?.[2]?.match(/^(.+?)說「(.*)」$/);
+  if (!match) return null;
+  const [, speaker, first] = match;
+  return { speaker, line: npcSay(npcLines[item[1]] ? item[1] : speaker, first) };
+}
+
 function renderWalkableRoom(title, furniture, roomClass, onExit, description = "點地板走動，點家具就會走過去使用。",
   { rows = houseRows, door = houseDoor, doorLabel = "出門的門", doorIcon = "🚪", onMove } = {}) {
   const board = scene(title, "", description, "town town-room " + roomClass);
@@ -2162,6 +2252,14 @@ function renderWalkableRoom(title, furniture, roomClass, onExit, description = "
         }
         if (item?.[4]) return item[4].finish({ plot: plots[target], floor, marker, afterInteraction });
         if (item?.[3]) marker.setAttribute("data-reaction", item[3]);
+        const chat = chatFor(item);
+        if (chat) {
+          // The 3D room shows this as a speech bubble over the person.
+          plots[target].dataset.speech = chat.line;
+          plots[target].dataset.speechAt = String(Date.now());
+          message.textContent = chat.speaker + "說「" + chat.line + "」";
+          return;
+        }
         message.textContent = item ? item[2] : "到了！再點一個地方走走。";
         return;
       }
@@ -2314,7 +2412,7 @@ function renderField() {
     if (view !== "challenge") return;
     if (challenge.progress >= 3) add("帶水果回去", finishChallenge);
   }
-  mountField(board.querySelector(".field"), id);
+  if (mountField(board.querySelector(".field"), id)) board.classList.add("three-stage");
   const hints = {
     night: "已摘 " + challenge.found.size + " / 5",
     sweet: "已閃過 " + challenge.progress + " / 5 次",
