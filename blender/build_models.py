@@ -10,6 +10,7 @@ Outputs:
     public/models/world.glb       islands, buildings, boats and map props
     public/models/characters.glb  hero, chef hero and the nine monsters
     public/models/furniture.glb   furniture, props and villagers for the walkable rooms
+    public/models/games.glb       props for the flag island mini games
 
 Every model is a single top-level object whose name is the key the
 Three.js code looks up (see src/three/models.js).  Children whose name
@@ -779,7 +780,57 @@ def build_furniture():
     export(OUT / "furniture.glb")
 
 
+# ---------------------------------------------------------------- flag island games
+
+
+def build_games():
+    reset_scene()
+    leaf = lambda c, a, z=0.06, r=0.09: ball(c, (0.09 * math.cos(math.radians(a)), 0.09 * math.sin(math.radians(a)), z), r,
+                                         scale=(1, 1, 0.3), seg=10, rings=5)
+    join("clover4", [cyl("#3f9c3b", (0, 0, 0.1), 0.015, 0.2, verts=5), *[leaf("#3cc867", a, 0.2) for a in (0, 90, 180, 270)],
+                     ball("#ffe36e", (0, 0, 0.23), 0.03)])
+    join("clover3", [cyl("#3f9c3b", (0, 0, 0.08), 0.015, 0.16, verts=5), *[leaf("#7cc957", a, 0.16, 0.08) for a in (90, 210, 330)]])
+    join("candy", [ball("#ff6fb0", (0, 0, 0), 0.4, scale=(1, 1, 1)),
+                   torus("#ffffff", (0, 0, 0), 0.4, 0.06, rot=(90, 0, 0)),
+                   torus("#ffffff", (0, 0, 0), 0.4, 0.06, rot=(90, 0, 60)),
+                   cone("#ff9ccc", (-0.55, 0, 0), 0.22, 0.02, 0.3, verts=8, rot=(0, 90, 0)),
+                   cone("#ff9ccc", (0.55, 0, 0), 0.22, 0.02, 0.3, verts=8, rot=(0, -90, 0))])
+    join("apple", [ball("#e8352b", (0, 0, 0.12), 0.12, scale=(1, 1, 0.9)), cyl(WOOD, (0, 0, 0.25), 0.012, 0.06, verts=5),
+                   ball("#3cc867", (0.04, 0, 0.26), 0.035, scale=(1.4, 0.6, 0.4))])
+    join("warning", [cyl("#ffd23f", (0, 0, 0.02), 0.42, 0.04, verts=3, rot=(0, 0, 90)),
+                     box("#2d2a4a", (0, 0, 0.05), (0.05, 0.22, 0.02)), box("#2d2a4a", (0, -0.17, 0.05), (0.05, 0.05, 0.02))])
+    join("well", [cyl("#9a9a9a", (0, 0, 0.2), 0.32, 0.4, verts=12), cyl("#4fb8f0", (0, 0, 0.38), 0.26, 0.03, verts=12, rough=0.2),
+                  box(WOOD, (-0.3, 0, 0.6), (0.06, 0.06, 0.6)), box(WOOD, (0.3, 0, 0.6), (0.06, 0.06, 0.6)),
+                  wedge("#c2532f", (0, 0, 0.88), (0.75, 0.55, 0.22)), cyl("#9a9a9a", (0.12, -0.2, 0.5), 0.07, 0.14, verts=10)])
+    join("soil", [ball("#7a4a22", (0, 0, 0.02), 0.4, scale=(1, 1, 0.22), seg=10, rings=5, smooth=False)])
+    join("sprout", [ball("#7a4a22", (0, 0, 0.02), 0.4, scale=(1, 1, 0.22), seg=10, rings=5, smooth=False),
+                    cyl("#3f9c3b", (0, 0, 0.15), 0.015, 0.2, verts=5),
+                    ball("#5cbf4a", (-0.05, 0, 0.24), 0.05, scale=(1.4, 0.5, 0.4)), ball("#5cbf4a", (0.05, 0, 0.26), 0.05, scale=(1.4, 0.5, 0.4))])
+    join("bloom", [ball("#7a4a22", (0, 0, 0.02), 0.4, scale=(1, 1, 0.22), seg=10, rings=5, smooth=False),
+                   *flower(0, 0, 0.05, "#ff8fc0", s=2.0), *flower(0.18, 0.1, 0.05, "#ff6f91", s=1.5), *flower(-0.17, 0.08, 0.05, "#ffffff", s=1.4)])
+    join("flame", [cone("#ff7a1a", (0, 0, 0.3), 0.3, 0.0, 0.6, verts=8, emit=1.4), cone("#ffd23f", (0, -0.05, 0.25), 0.18, 0.0, 0.4, verts=6, emit=1.8),
+                   cone("#e8352b", (0.15, 0.05, 0.2), 0.12, 0.0, 0.35, verts=6, emit=1.2), cyl("#5a3a1a", (0, 0, 0.03), 0.35, 0.06, verts=8)])
+    join("grass", [*[cone("#5cbf4a", (0.25 * math.cos(a), 0.25 * math.sin(a), 0.1), 0.06, 0.0, 0.22, verts=4) for a in [i * 0.9 for i in range(7)]],
+                   *flower(0, 0, 0, "#ffd84d", s=1.2)])
+    join("kite", [box("#ff5a7a", (0, 0, 0), (0.5, 0.03, 0.5), rot=(0, 45, 0)), box("#ffd23f", (0, -0.02, 0), (0.04, 0.02, 0.7), rot=(0, 0, 0)),
+                  box("#ffd23f", (0, -0.02, 0), (0.7, 0.02, 0.04)),
+                  *[box(c, (0.02 * i, 0, -0.45 - i * 0.12), (0.1, 0.02, 0.06), rot=(0, 30 * (-1) ** i, 0)) for i, c in enumerate(["#4fa8ff", "#5fd17a", "#ff9b3d", "#c792ff"])]])
+    join("ring", [torus("#ffffff", (0, 0, 0), 0.6, 0.06, rot=(90, 0, 0), seg=24, mseg=6, emit=0.4),
+                  torus("#9ee2ff", (0, 0, 0), 0.48, 0.03, rot=(90, 0, 0), seg=24, mseg=4, emit=0.6)])
+    join("cloud", [ball("#ffffff", (0, 0, 0), 0.5, scale=(1.4, 1, 0.8)), ball("#ffffff", (-0.55, 0.05, -0.1), 0.35),
+                   ball("#ffffff", (0.55, -0.02, -0.08), 0.38), ball("#eef8ff", (0.15, 0.1, 0.3), 0.33)])
+    join("wings", [ball("#ffffff", (side * 0.32, 0.12, 0), 0.28, scale=(1.3, 0.15, 0.7), rot=(0, side * -20, side * 15)) for side in (-1, 1)])
+    join("dock", [box(WOOD, (0, 0, 0.08), (0.9, 0.9, 0.08)), *[cyl("#6e4426", (x, y, 0), 0.05, 0.4, verts=6) for x in (-0.4, 0.4) for y in (-0.4, 0.4)],
+                  cyl("#ececec", (0.3, 0.3, 0.5), 0.02, 0.8, verts=6), wedge("#3cc867", (0.45, 0.3, 0.75), (0.28, 0.02, 0.18), rot=(0, 90, 0))])
+    for name, color in [("bar0", "#ffd23f"), ("bar1", "#4fa8ff"), ("bar2", "#a35ad8")]:
+        join(name, [box(color, (0, 0, 0.35), (0.9, 0.35, 0.12)), *[cyl("#9a9a9a", (x, 0, 0.15), 0.03, 0.3, verts=6) for x in (-0.35, 0.35)],
+                    ball("#ffffff", (0, -0.18, 0.36), 0.05, emit=0.3)])
+    join("mallet", [cyl(WOOD, (0, 0, 0.25), 0.02, 0.5, verts=6), ball("#e8352b", (0, 0, 0.52), 0.07)])
+    export(OUT / "games.glb")
+
+
 if __name__ == "__main__":
     build_world()
     build_characters()
     build_furniture()
+    build_games()
