@@ -166,7 +166,7 @@
   background: transparent;
   touch-action: none;
 }
-.three-field.three-field > button {
+.three-field.three-field > button:not(.dock-prompt) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -175,7 +175,7 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-.three-field.three-field > button:focus-visible {
+.three-field.three-field > button:not(.dock-prompt):focus-visible {
   clip-path: none; width: auto; height: auto; top: 10px; left: 50%; z-index: 5; padding: 4px 10px;
 }
 .three-field .walker, .three-field .rolling-candy, .three-field .treasure-avatar, .three-field .butterfly-player { display: none; }

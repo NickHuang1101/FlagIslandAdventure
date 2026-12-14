@@ -525,6 +525,42 @@ def build_world():
                   cyl("#e8352b", (0, 0, 0.2), 0.1, 0.08, verts=10),
                   cone("#e8352b", (0, 0, 0.32), 0.08, 0.0, 0.18, verts=8)])
 
+    # sea life for a lively ocean: dolphin (front -Y), seagull (wings flap in JS), duck, lighthouse
+    join("dolphin", [
+        ball("#6fa8dc", (0, 0, 0.3), 0.3, scale=(0.75, 1.9, 0.8), seg=24, rings=14),
+        ball("#dbeeff", (0, -0.05, 0.2), 0.22, scale=(0.7, 1.7, 0.6)),
+        ball("#6fa8dc", (0, -0.6, 0.26), 0.11, scale=(0.8, 1.4, 0.7)),
+        cone("#5b93c8", (0, 0.1, 0.6), 0.14, 0.02, 0.3, verts=12, rot=(-25, 0, 0), scale=(0.35, 1, 1), smooth=True),
+        cone("#5b93c8", (0, 0.66, 0.3), 0.08, 0.02, 0.22, verts=10, rot=(-90, 0, 0), smooth=True),
+        ball("#5b93c8", (0, 0.78, 0.3), 0.12, scale=(1.6, 0.4, 0.25)),
+        *[ball("#5b93c8", (sx * 0.24, -0.15, 0.18), 0.09, scale=(1.4, 0.6, 0.25), rot=(0, sx * 30, 0)) for sx in (-1, 1)],
+        *eyes(0, -0.42, 0.4, gap=0.13, r=0.04), *smile(0, -0.6, 0.27, w=0.05),
+    ])
+    join("gull", [
+        ball("#ffffff", (0, 0, 0), 0.12, scale=(0.8, 1.8, 0.8)),
+        ball("#ffffff", (0, -0.2, 0.06), 0.08),
+        cone("#ffb33a", (0, -0.3, 0.05), 0.025, 0.0, 0.08, verts=6, rot=(90, 0, 0)),
+        *eyes(0, -0.26, 0.09, gap=0.04, r=0.015),
+        cone("#cfd8dc", (0, 0.24, 0), 0.07, 0.0, 0.14, verts=6, rot=(-90, 0, 0), scale=(1, 1, 0.3)),
+    ], children=[
+        ("gull_wing_l", [ball("#e6eef2", (-0.22, 0, 0.02), 0.2, scale=(1.2, 0.45, 0.08)),
+                         ball("#455a64", (-0.4, 0.02, 0.02), 0.06, scale=(1, 0.8, 0.3))], (-0.05, 0, 0.02)),
+        ("gull_wing_r", [ball("#e6eef2", (0.22, 0, 0.02), 0.2, scale=(1.2, 0.45, 0.08)),
+                         ball("#455a64", (0.4, 0.02, 0.02), 0.06, scale=(1, 0.8, 0.3))], (0.05, 0, 0.02)),
+    ])
+    join("duck", [
+        ball("#ffd23f", (0, 0, 0.15), 0.18, scale=(1, 1.3, 0.8), seg=18, rings=10),
+        ball("#ffd23f", (0, -0.16, 0.32), 0.11),
+        ball("#ff8a3d", (0, -0.27, 0.3), 0.05, scale=(1.2, 1, 0.5)),
+        *eyes(0, -0.24, 0.36, gap=0.05, r=0.02),
+    ])
+    join("lighthouse", [
+        cyl("#8a96a6", (0, 0, 0.1), 0.45, 0.2, verts=16),
+        cone("#ffffff", (0, 0, 0.9), 0.3, 0.22, 1.6, verts=16, smooth=True),
+        *[cyl("#e8352b", (0, 0, z), 0.3 - (z - 0.1) * 0.05, 0.22, verts=16, smooth=True) for z in (0.5, 1.1)],
+        cyl("#ffe36e", (0, 0, 1.82), 0.2, 0.25, verts=12, emit=1.5),
+        cone("#e8352b", (0, 0, 2.1), 0.27, 0.0, 0.3, verts=12),
+    ])
     export(OUT / "world.glb")
 
 

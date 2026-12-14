@@ -131,6 +131,8 @@ class SeaView {
     }
     this.items = [];
     this.islands = [];
+    this.life = [];
+    this.splashes = [];
   }
 
   model(name) {
@@ -206,6 +208,7 @@ class SeaView {
       line.userData.ownGeometry = line.userData.ownMaterial = true;
       this.content.add(line);
     }
+    this.addLife();
     this.boat = this.data.boat ? this.model("sailboat") : null;
     if (this.boat) {
       this.boat.scale.setScalar(2.2);
@@ -215,6 +218,184 @@ class SeaView {
       this.content.add(this.boat);
     }
     this.placeCamera();
+  }
+
+  /** Open water spot (away from islands), from a seeded random so each sea looks the same every visit. */
+  openSpot(random, margin = 3) {
+    for (let tries = 0; tries < 40; tries++) {
+      const spot = new THREE.Vector3((random() - 0.5) * 84, 0, (random() - 0.5) * 46);
+      if (this.islands.every(island => island.userData.home.distanceTo(spot) > island.userData.radius + margin)) return spot;
+    }
+    return new THREE.Vector3((random() - 0.5) * 84, 0, 24);
+  }
+
+  /** Dolphins, seagulls, ducks, other boats, a whale and a lighthouse: a busy, happy sea. */
+  addLife() {
+    let seed = 1234 + (this.data.area ?? 0) * 77;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    this.life = [];
+    const add = (object, data) => {
+      Object.assign(object.userData, data);
+      this.content.add(object);
+      this.life.push(object);
+      return object;
+    };
+    for (let i = 0; i < 8; i++) {
+      const dolphin = this.model("dolphin");
+      dolphin.scale.setScalar(1.3);
+      add(dolphin, { kind: "dolphin", home: this.openSpot(random), heading: random() * Math.PI * 2, phase: random() * 10 });
+    }
+    for (let i = 0; i < 9; i++) {
+      const gull = this.model("gull");
+      gull.scale.setScalar(1.6);
+      add(gull, { kind: "gull", home: this.openSpot(random, 0), radius: 3 + random() * 5, height: 4 + random() * 3, phase: random() * 10,
+        wings: [gull.getObjectByName("gull_wing_l"), gull.getObjectByName("gull_wing_r")] });
+    }
+    for (let i = 0; i < 3; i++) {
+      const boat = ownMaterials(this.model(i % 2 ? "sailboat" : "speedboat"));
+      boat.scale.setScalar(1.6);
+      add(boat, { kind: "cruise", home: new THREE.Vector3(0, 0, 0), rx: 30 + i * 6, rz: 14 + i * 3, speed: 0.04 + i * 0.015, phase: i * 2.1 });
+    }
+    for (const island of this.islands.slice(0, 6)) {
+      const duck = this.model("duck");
+      duck.scale.setScalar(1.5);
+      const a = random() * Math.PI * 2;
+      const spot = island.userData.home.clone().add(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(island.userData.radius + 1.6));
+      add(duck, { kind: "duck", home: spot, phase: random() * 10 });
+    }
+    // friends that keep the player's boat company wherever it sails
+    if (this.data.boat) {
+      for (const side of [-1, 1]) {
+        const dolphin = this.model("dolphin");
+        dolphin.scale.setScalar(1.1);
+        add(dolphin, { kind: "escort", side, phase: side > 0 ? 0 : 1.7 });
+      }
+      for (let i = 0; i < 2; i++) {
+        const gull = this.model("gull");
+        gull.scale.setScalar(1.5);
+        add(gull, { kind: "gull", follow: true, home: new THREE.Vector3(), radius: 3 + i * 1.5, height: 3.2 + i, phase: i * 3,
+          wings: [gull.getObjectByName("gull_wing_l"), gull.getObjectByName("gull_wing_r")] });
+      }
+    }
+    const whale = this.model("char:whale");
+    whale.scale.setScalar(1.8);
+    add(whale, { kind: "whale", home: this.openSpot(random, 5), phase: random() * 10 });
+    const spout = new THREE.Group();
+    const drop = new THREE.MeshStandardMaterial({ color: "#e6fbff", transparent: true, opacity: 0.85 });
+    for (let i = 0; i < 10; i++) spout.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), drop));
+    add(spout, { kind: "spout", whale, drops: spout.children });
+    const lighthouse = this.model("lighthouse");
+    lighthouse.scale.setScalar(2);
+    lighthouse.position.set(-44, 0, -24);
+    this.content.add(lighthouse);
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 9, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: "#fff7b0", transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+    beam.geometry.translate(0, -4.5, 0);
+    beam.rotation.z = Math.PI / 2;
+    const pivot = new THREE.Group();
+    pivot.position.set(-44, 3.7, -24);
+    pivot.add(beam);
+    add(pivot, { kind: "beam" });
+    // little splash rings that dolphins leave behind
+    this.splashes = [];
+    const ring = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
+    for (let i = 0; i < 6; i++) {
+      const splash = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 24), ring.clone());
+      splash.rotation.x = -Math.PI / 2;
+      splash.visible = false;
+      splash.userData.ownMaterial = true;
+      this.content.add(splash);
+      this.splashes.push(splash);
+    }
+    // sparkles on the water
+    const sparkle = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.8, depthWrite: false });
+    for (let i = 0; i < 40; i++) {
+      const glint = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.12), sparkle);
+      glint.rotation.x = -Math.PI / 2;
+      glint.position.copy(this.openSpot(random, 1)).setY(0.18);
+      add(glint, { kind: "glint", phase: random() * 10 });
+    }
+  }
+
+  splash(at, time) {
+    const splash = this.splashes.find(item => !item.visible);
+    if (!splash) return;
+    splash.visible = true;
+    splash.position.set(at.x, 0.15, at.z);
+    splash.userData.born = time;
+  }
+
+  animateLife(time, calm) {
+    for (const object of this.life ?? []) {
+      const data = object.userData;
+      const phase = data.phase ?? 0;
+      if (data.kind === "dolphin") {
+        // swim a lazy circle and leap out of the water every few seconds
+        const t = (time * 0.5 + phase) % 4;
+        const a = data.heading + time * 0.12;
+        const forward = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+        const leap = t < 1.2 ? Math.sin((t / 1.2) * Math.PI) : 0;
+        object.position.copy(data.home).addScaledVector(forward, (t - 2) * 1.6);
+        object.position.y = leap * 2.2 * calm - (leap ? 0 : 0.6);
+        object.rotation.set(0, a + Math.PI, 0);
+        object.rotateX(leap ? Math.cos((t / 1.2) * Math.PI) * 0.9 : 0);
+        object.visible = leap > 0 || t > 3.6 || t < 0.05;
+        if (t > 1.15 && !data.splashed) { data.splashed = true; this.splash(object.position, time); }
+        if (t < 1) data.splashed = false;
+      } else if (data.kind === "escort") {
+        // swims beside the boat and hops out of the water now and then
+        if (!this.boat) continue;
+        const heading = this.boatHeading;
+        const side = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading)).multiplyScalar(2.2 * data.side);
+        const ahead = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)).multiplyScalar(1.2 + Math.sin(time * 0.7 + phase));
+        const t = (time * 0.6 + phase) % 3;
+        const leap = t < 0.9 ? Math.sin((t / 0.9) * Math.PI) : 0;
+        object.position.copy(this.boatPosition).add(side).add(ahead);
+        object.position.y = leap * 1.4 * calm - 0.12;
+        object.rotation.set(0, heading - Math.PI / 2, 0);
+        object.rotateX(leap ? Math.cos((t / 0.9) * Math.PI) * 0.7 : 0);
+        if (t > 0.88 && !data.splashed) { data.splashed = true; this.splash(object.position, time); }
+        if (t < 0.5) data.splashed = false;
+      } else if (data.kind === "gull") {
+        if (data.follow && this.boat) data.home.copy(this.boatPosition);
+        const a = time * 0.5 + phase;
+        object.position.set(data.home.x + Math.cos(a) * data.radius, data.height + Math.sin(time + phase) * 0.4, data.home.z + Math.sin(a) * data.radius);
+        object.rotation.set(0, -a, 0.35);
+        const flap = Math.sin(time * 9 + phase) * 0.6 * calm;
+        if (data.wings[0]) data.wings[0].rotation.y = flap;
+        if (data.wings[1]) data.wings[1].rotation.y = -flap;
+      } else if (data.kind === "cruise") {
+        const a = time * data.speed + data.phase;
+        object.position.set(Math.cos(a) * data.rx, Math.sin(time * 2 + phase) * 0.06, Math.sin(a) * data.rz);
+        object.rotation.y = Math.atan2(-Math.cos(a) * data.rz, -Math.sin(a) * data.rx) + Math.PI / 2;
+      } else if (data.kind === "duck") {
+        object.position.set(data.home.x + Math.sin(time * 0.4 + phase) * 0.8, Math.sin(time * 2.5 + phase) * 0.05, data.home.z);
+        object.rotation.y = Math.cos(time * 0.4 + phase) > 0 ? Math.PI / 2 : -Math.PI / 2;
+      } else if (data.kind === "whale") {
+        object.position.set(data.home.x + Math.sin(time * 0.08) * 4, -0.4 + Math.sin(time * 0.6) * 0.15, data.home.z);
+        object.rotation.y = Math.cos(time * 0.08) > 0 ? Math.PI : 0;
+      } else if (data.kind === "spout") {
+        const head = data.whale.position;
+        const cycle = (time * 0.35) % 3;
+        data.drops.forEach((drop, i) => {
+          const t = cycle * 1.4 - i * 0.05;
+          drop.visible = cycle < 1.2 && t > 0;
+          const spread = (i / data.drops.length - 0.5) * 2;
+          drop.position.set(head.x + spread * t * 0.8, 2.2 + t * 3 - t * t * 1.6, head.z + Math.sin(i * 2) * t * 0.5);
+        });
+      } else if (data.kind === "beam") {
+        object.rotation.y = time * 0.8;
+      } else if (data.kind === "glint") {
+        object.visible = Math.sin(time * 3 + phase * 7) > 0.6;
+      }
+    }
+    for (const splash of this.splashes ?? []) {
+      if (!splash.visible) continue;
+      const age = time - splash.userData.born;
+      splash.scale.setScalar(1 + age * 2.2);
+      splash.material.opacity = Math.max(0, 0.7 - age * 0.6);
+      if (age > 1.2) splash.visible = false;
+    }
   }
 
   flag(done, height) {
@@ -373,6 +554,7 @@ class SeaView {
       if (nearby) this.prompt.textContent = "⚓ 登上" + nearby.userData.label + (touchOnly() ? "" : "（E）");
     }
 
+    this.animateLife(time, calm);
     for (const item of this.items) {
       const data = item.userData;
       const phase = data.phase ?? 0;
