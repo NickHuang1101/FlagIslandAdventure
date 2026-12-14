@@ -5,6 +5,7 @@ import { mountWorldMap } from "../three/world-map.js";
 import { mountBattleStage } from "../three/battle-stage.js";
 import { mountRoom } from "../three/room.js";
 import { mountField } from "../three/field.js";
+import { mountRace, mountStarIsland } from "../three/arcade.js";
 import { mountButterflies, mountCamp, mountMarket, mountOcean } from "../three/play-scenes.js";
 import { mountStage } from "../three/stage-games.js";
 
@@ -800,7 +801,8 @@ function renderStarIsland() {
   pad.className = "star-pad";
   pad.append(controls.left, controls.right, controls.jump);
   board.append(canvas, status, pad);
-  stopStarIsland = playStarIsland(canvas, controls, status, finishChallenge, wearingChefOutfit());
+  stopStarIsland = playStarIsland(canvas, controls, status, finishChallenge, wearingChefOutfit(),
+    data => mountStarIsland(canvas, { ...data, chef: wearingChefOutfit() }));
   say("走到岸邊的黃線，點「跳躍」就能往前跳過水窪。");
   back();
 }
@@ -830,6 +832,7 @@ function renderRaceIsland() {
   actions.append(...steering, replay);
   back();
   updateTrack("紅色賽車準備出發！");
+  mountRace(track, { chef: wearingChefOutfit(), course: raceCourse, steering, state: () => ({ lane, distance }) });
 
   function drive(direction) {
     const nextLane = lane + direction;

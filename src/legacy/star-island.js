@@ -1,6 +1,6 @@
 "use strict";
 
-export function playStarIsland(canvas, controls, status, win, chefOutfit = false) {
+export function playStarIsland(canvas, controls, status, win, chefOutfit = false, attach3d = null) {
   const ctx = canvas.getContext("2d");
   const width = 640;
   const height = 340;
@@ -23,6 +23,11 @@ export function playStarIsland(canvas, controls, status, win, chefOutfit = false
 
   canvas.width = width;
   canvas.height = height;
+  // When a 3D view is attached it draws the level; this file keeps the physics.
+  const in3d = Boolean(attach3d?.({
+    level: { land, stars, world, crossings },
+    snapshot: () => ({ player, found }),
+  }));
   const score = () => "星星 " + found.size + " / " + stars.length;
   const report = text => { status.textContent = score() + (text ? "　" + text : ""); };
   report();
@@ -241,10 +246,10 @@ export function playStarIsland(canvas, controls, status, win, chefOutfit = false
     previous = now;
     step(dt, now);
     if (finished) return;
-    draw(now);
+    if (!in3d) draw(now);
     frame = requestAnimationFrame(tick);
   }
-  draw(0);
+  if (!in3d) draw(0);
   frame = requestAnimationFrame(tick);
   return stop;
 }
