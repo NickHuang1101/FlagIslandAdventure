@@ -943,6 +943,21 @@ def build_games():
         join(name, [box(color, (0, 0, 0.35), (0.9, 0.35, 0.12)), *[cyl("#9a9a9a", (x, 0, 0.15), 0.03, 0.3, verts=6) for x in (-0.35, 0.35)],
                     ball("#ffffff", (0, -0.18, 0.36), 0.05, emit=0.3)])
     join("mallet", [cyl(WOOD, (0, 0, 0.25), 0.02, 0.5, verts=6), ball("#e8352b", (0, 0, 0.52), 0.07)])
+    # butterfly: the game flaps wing_l / wing_r and recolours #5fb8ff
+    def wing(side):
+        return [ball("#5fb8ff", (side * 0.17, -0.02, 0.06), 0.16, scale=(1, 0.12, 0.85), rot=(0, side * -20, 0)),
+                ball("#5fb8ff", (side * 0.13, -0.02, -0.1), 0.11, scale=(1, 0.12, 0.8), rot=(0, side * 25, 0)),
+                ball("#ffffff", (side * 0.2, -0.04, 0.1), 0.035, scale=(1, 0.3, 1)),
+                ball("#ffe36e", (side * 0.13, -0.04, -0.11), 0.03, scale=(1, 0.3, 1))]
+    join("butterfly", [
+        ball("#3a2a4a", (0, 0, 0), 0.035, scale=(1, 1, 4)),
+        ball("#3a2a4a", (0, 0, 0.16), 0.045),
+        *eyes(0, -0.04, 0.165, gap=0.02, r=0.013),
+        cyl("#3a2a4a", (-0.03, 0, 0.24), 0.005, 0.12, verts=5, rot=(0, -25, 0)),
+        cyl("#3a2a4a", (0.03, 0, 0.24), 0.005, 0.12, verts=5, rot=(0, 25, 0)),
+        ball("#ffd23f", (-0.055, 0, 0.3), 0.015), ball("#ffd23f", (0.055, 0, 0.3), 0.015),
+    ], children=[("wing_l", wing(-1), (0, 0, 0)), ("wing_r", wing(1), (0, 0, 0))])
+
     # treasure chest with a rounded lid, gold bands and a lock
     join("chest", [
         box("#a8642e", (0, 0, 0.16), (0.56, 0.4, 0.3)),
