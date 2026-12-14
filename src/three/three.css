@@ -115,29 +115,40 @@
   line-height: 1.5;
 }
 
-/* 3D walkable rooms: the buttons stay for clicks, the 3D scene shows through them. */
+/* Free-walking 3D rooms: a 3D viewport; the original buttons stay for keyboards and screen readers. */
 .house-floor.three-room {
-  padding-top: 12%;
+  display: block;
+  width: 100%;
+  height: min(64vh, 600px);
+  min-height: 340px;
+  overflow: hidden;
+  border-radius: 18px;
   background: transparent;
   outline: none;
-  box-shadow: none;
+  box-shadow: 0 6px #00000022;
+  touch-action: none;
 }
-.house-floor.three-room .three-canvas { pointer-events: none; }
-.house-floor.three-room .house-plot,
-.house-floor.three-room .house-plot:nth-child(n) {
-  position: relative;
-  z-index: 1;
-  background: transparent !important;
-  border-color: transparent;
-  color: transparent;
-  text-shadow: none;
-  animation: none;
+.house-floor.three-room .house-plot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.house-floor.three-room .house-plot:hover,
 .house-floor.three-room .house-plot:focus-visible {
-  outline: 3px solid #fffae5cc;
-  outline-offset: -3px;
-  background: #ffffff33 !important;
+  clip-path: none;
+  width: auto;
+  height: auto;
+  top: 10px;
+  left: 50%;
+  z-index: 5;
+  padding: 4px 10px;
+  background: #fff;
+  color: #000;
+  font-size: 1rem;
 }
-.house-floor.three-room .house-walker { color: transparent; filter: none; z-index: 3; }
-.house-floor.three-room .house-walker::after { color: #000; }
+.house-floor.three-room .house-walker { display: none; }
+.room-prompt { bottom: 18px; }

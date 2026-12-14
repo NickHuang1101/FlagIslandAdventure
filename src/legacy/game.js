@@ -2138,7 +2138,21 @@ function renderWalkableRoom(title, furniture, roomClass, onExit, description = "
   showPlayer();
   floor.append(marker);
   board.append(floor);
-  mountRoom(floor, roomClass);
+  // 3D: free walking. The 3D view moves the player with teleport() and uses walkTo() to interact.
+  mountRoom(floor, roomClass, {
+    walkTo,
+    door,
+    blocked: cell => Boolean(furniture[cell]),
+    teleport(cell) {
+      if (interacting || cell === player) return;
+      clearTimeout(walkTimer);
+      onMove?.();
+      marker.removeAttribute("data-reaction");
+      plots[player].removeAttribute("aria-current");
+      player = cell;
+      showPlayer();
+    },
+  });
   return { board, leave, walkTo, plots, marker };
 }
 
