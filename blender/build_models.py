@@ -958,6 +958,41 @@ def build_games():
         ball("#ffd23f", (-0.055, 0, 0.3), 0.015), ball("#ffd23f", (0.055, 0, 0.3), 0.015),
     ], children=[("wing_l", wing(-1), (0, 0, 0)), ("wing_r", wing(1), (0, 0, 0))])
 
+    # camping: tent, campfire logs and a sleeping bag
+    join("tent", [
+        wedge("#ff8a3d", (0, 0, 0), (1.5, 1.4, 1.0), rot=(0, 0, 90)),
+        wedge("#7a3a1a", (0, -0.75, 0), (0.04, 0.62, 0.62), rot=(0, 0, 90)),
+        cyl("#7a4a22", (0, -0.78, 0.55), 0.02, 1.1, verts=6),
+        ball("#ffd23f", (0, -0.78, 1.1), 0.05),
+        *[cyl("#d9d9d9", (sx * 0.85, -0.85, 0.02), 0.015, 0.1, verts=5) for sx in (-1, 1)],
+    ])
+    logs = [cyl("#8a5a2b", (0, 0, 0.08), 0.06, 0.6, verts=10, rot=(90, 0, a), smooth=True) for a in (0, 60, 120)]
+    stones = [ball("#9aa3ad", (0.38 * math.cos(math.radians(a)), 0.38 * math.sin(math.radians(a)), 0.05), 0.08, scale=(1, 1, 0.7))
+              for a in range(0, 360, 36)]
+    join("campfire", [*logs, *stones])
+    join("sleepingbag", [
+        ball("#4fa8ff", (0, 0, 0.1), 0.5, scale=(0.5, 1.1, 0.22), seg=18, rings=10),
+        ball("#ffd23f", (0, 0.42, 0.12), 0.22, scale=(1, 0.5, 0.4)),
+        torus("#2c6fc0", (0, 0, 0.11), 0.22, 0.03, scale=(1.05, 0.1, 1), rot=(90, 0, 0)),
+    ])
+    # under the sea: coral (game recolours #ff8a80), seaweed and a friendly turtle
+    coral = [cyl("#ff8a80", (0, 0, 0.25), 0.09, 0.5, verts=10, smooth=True)]
+    for a, lean, h in ((0, 30, 0.55), (120, 35, 0.45), (240, 28, 0.5), (60, 15, 0.7), (180, 18, 0.62), (300, 22, 0.58)):
+        dx, dy = math.cos(math.radians(a)), math.sin(math.radians(a))
+        top = (dx * h * math.sin(math.radians(lean)), dy * h * math.sin(math.radians(lean)), 0.3 + h * math.cos(math.radians(lean)))
+        coral.append(cyl("#ff8a80", tuple(t / 2 + (0, 0, 0.15)[i] for i, t in enumerate(top)), 0.06, h, verts=8,
+                         rot=(-dy * lean, dx * lean, 0), smooth=True))
+        coral.append(ball("#ff8a80", top, 0.09))
+    join("coral", coral)
+    join("seaweed", [ball("#3cb371", (0.04 * math.sin(i), 0, 0.12 + i * 0.2), 0.08, scale=(1, 0.5, 1.6)) for i in range(6)])
+    join("turtle", [
+        ball("#5fbf6a", (0, 0, 0.18), 0.3, scale=(1, 1.2, 0.5), seg=20, rings=12),
+        ball("#a8e07a", (0, 0, 0.12), 0.32, scale=(1, 1.22, 0.25)),
+        ball("#a8e07a", (0, -0.42, 0.2), 0.13, seg=16, rings=10),
+        *eyes(0, -0.52, 0.24, gap=0.06, r=0.035), *smile(0, -0.54, 0.18, w=0.035),
+        *[ball("#a8e07a", (sx * 0.28, sy * 0.22, 0.1), 0.08, scale=(1.4, 0.7, 0.4)) for sx in (-1, 1) for sy in (-1, 1)],
+    ])
+
     # treasure chest with a rounded lid, gold bands and a lock
     join("chest", [
         box("#a8642e", (0, 0, 0.16), (0.56, 0.4, 0.3)),
